@@ -1,0 +1,129 @@
+// FRACTURE POINT – Einstiegspunkt
+import { Gfx } from './gfx.js';
+import { Audio } from './audio.js';
+import { HUD, esc } from './hud.js';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { MAPS } from '../shared/maps.js';
+import { OPERATORS, TEAM_NAMES } from '../shared/data.js';
+
+const saved = JSON.parse(localStorage.getItem('fp_settings') || '{}');
+const settings = Object.assign({ name: '', sens: 1.0, fov: 82, volume: 0.7, quality: 'med', invert: false }, saved);
+const save = () => localStorage.setItem('fp_settings', JSON.stringify(settings));
+
+const root = document.getElementById('app');
+const canvas = document.getElementById('gl');
+const gfx = new Gfx(canvas, settings);
+const audio = new Audio(settings);
+const hud = new HUD(root);
+
+// ---------------------------------------------------------------- Netzwerk
+const net = {
+  ws: null, q: [],
+  connect() {
+    return new Promise((res, rej) => {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws'; const ws = new WebSocket(`${proto}://${location.host}`); this.ws = ws;
+      ws.onopen = () => res(); ws.onerror = () => rej(new Error('Verbindung fehlgeschlagen'));
+      ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; ui.menu(settings, mapList(), 'Verbindung getrennt'); } };
+    });
+  },
+  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
+};
+const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
+
+const ui = new UI(root, {
+  save, apply: () => { gfx.applySettings(); audio.setVolume(settings.volume); },
+  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); net.send({ t, ...data }); } catch (e) { ui.menu(settings, mapList(), e.message); } },
+});
+const game = new Game({ gfx, audio, hud, net, settings, ui });
+window.__game = game; window.__gfx = gfx;
+
+let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '';
+
+// ---------------------------------------------------------------- Server-Nachrichten
+function handle(m) {
+  switch (m.t) {
+    case 'welcome': game.me.id = m.id; inRoom = true; break;
+    case 'error': ui.menu(settings, mapList(), m.msg); break;
+    case 'room': {
+      room = m; game.roster = new Map(m.players.map(p => [p.id, p]));
+      if (m.state === 'lobby') { inMatch = false; ui.remove('menu'); renderLobby(); }
+      break;
+    }
+    case 'match': {
+      inMatch = true; ui.clear(); hud.show(true); game.startMatch(m.map); document.getElementById('gl').style.display = 'block';
+      break;
+    }
+    case 'round': {
+      game.newRound(m); ui.remove('end'); hud.say(`RUNDE ${m.round}`, `${game.teamNames()[0]} ${m.score[0]} : ${m.score[1]} ${game.teamNames()[1]}`, 2200);
+      break;
+    }
+    case 'picks': {
+      game.picks = new Map(m.picks.map(p => [p.id, p])); updatePick();
+      break;
+    }
+    case 'phase': {
+      game.phase = m.phase; game.tl = m.dur; game.score = m.score;
+      if (m.phase === 'pick') { pickEnd = performance.now() + m.dur * 1000; updatePick(); document.exitPointerLock(); }
+      else {
+        if (ui.screens.pick) { ui.remove('pick'); }
+        if (m.phase === 'prep') { hud.say(game.side === 0 ? 'AUFKLÄRUNG' : 'VORBEREITUNG', game.side === 0 ? 'Drohnen einsetzen (Z) – Verteidiger markieren' : 'Wände verstärken (B) · Fenster barrikadieren', 3500); audio.horn(); ensureLock(); }
+        if (m.phase === 'action') { hud.say(game.side === 0 ? 'ANGRIFF!' : 'VERTEIDIGEN!', `Ziel: ${esc(game.siteName)}`, 2800); audio.horn(); }
+      }
+      break;
+    }
+    case 'snap': game.onSnap(m); break;
+    case 'ev': game.onEvents(m.e); break;
+    case 'stats': game.stats = m.rows; break;
+    case 'roundend': {
+      game.stats = m.players; const won = m.winSide === game.side;
+      hud.say(won ? 'RUNDE GEWONNEN' : 'RUNDE VERLOREN', esc(m.reason), 4800, won ? '#3ddc84' : '#ff6b5a');
+      break;
+    }
+    case 'matchend': {
+      document.exitPointerLock(); ui.remove('pause'); ui.remove('pick');
+      ui.endCard(m, game.side, () => { game.stop(); hud.show(false); inMatch = false; if (room) renderLobby(); });
+      break;
+    }
+    case 'chat': if (inMatch) hud.chat(m.from, m.text, m.team); else ui.lobbyChat(m.from, m.text); break;
+  }
+}
+
+function renderLobby() {
+  if (!room || room.state !== 'lobby' || inMatch) return;
+  ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), leave, text => net.send({ t: 'chat', text }));
+}
+function leave() { net.ws.close(); game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; setTimeout(() => ui.menu(settings, mapList()), 100); }
+
+function updatePick() {
+  if (game.phase !== 'pick' && !ui.screens.pick) return; if (game.phase !== 'pick') return;
+  const mine = game.picks.get(game.me.id); if (!mine) return;
+  ui.pick(game, game.roster, mine.side, op => net.send({ t: 'pick', op }), () => { net.send({ t: 'ready' }); }, { round: game.round, map: game.mapName, site: game.siteName });
+}
+setInterval(() => { if (game.phase === 'pick') ui.pickTime((pickEnd - performance.now()) / 1000); }, 200);
+
+function ensureLock() {
+  ui.lock(); setTimeout(() => { if (inMatch && !document.pointerLockElement && !ui.screens.pause && !ui.screens.end && game.phase !== 'pick') pauseMenu('BEREIT?'); }, 400);
+}
+function pauseMenu(title) {
+  if (ui.screens.pause) return; ui.pause(() => ui.lock(), () => ui.settingsPanel(settings), () => leave(), title);
+}
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && inMatch && !game.chatOpen && game.phase !== 'pick' && !ui.screens.end) setTimeout(() => { if (!document.pointerLockElement && !game.chatOpen) pauseMenu('PAUSE'); }, 60);
+  else if (document.pointerLockElement) ui.remove('pause');
+});
+canvas.addEventListener('mousedown', () => { if (inMatch && !document.pointerLockElement && game.phase !== 'pick' && !ui.screens.pause && !game.chatOpen) ui.lock(); if (game.dead) game.specIdx++; });
+addEventListener('mousedown', e => { if (game.dead && document.pointerLockElement && e.button === 0) game.specIdx++; });
+
+// ---------------------------------------------------------------- Hauptschleife
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (game.active) { game.frame(dt, now); gfx.render(dt); }
+  else { gfx.renderer.clear(); }
+}
+requestAnimationFrame(loop);
+ui.menu(settings, mapList());
+// Debug-Hook für Tests
+window.__fp = { net, handle, ui, hud, settings };

@@ -1,0 +1,114 @@
+// FRACTURE POINT – Menüs, Lobby, Operator-Auswahl, Pause, Einstellungen
+import { OPERATORS, WEAPONS, GADGETS, opsOfTeam, TEAM_NAMES } from '../shared/data.js';
+import { el, esc } from './hud.js';
+
+export class UI {
+  constructor(root, cb) {
+    this.root = root; this.cb = cb; this.screens = {};
+    this.selMap = localStorage.getItem('fp_map') || 'villa';
+  }
+  clear() { for (const k in this.screens) { this.screens[k].remove(); } this.screens = {}; }
+  remove(name) { if (this.screens[name]) { this.screens[name].remove(); delete this.screens[name]; } }
+  put(name, node) { this.remove(name); this.root.appendChild(node); this.screens[name] = node; return node; }
+  lock() { const c = document.getElementById('gl'); try { c.requestPointerLock(); } catch (e) {} }
+
+  menu(settings, maps, err) {
+    const n = el('div', 'screen');
+    n.innerHTML = `<div class="menu">
+      <div><div class="logo">FRACTURE<span>POINT</span><small>TAKTISCHER 5 GEGEN 5 SHOOTER</small></div>
+        <p class="tag">Zwei Teams, ein Gebäude. Angreifer schicken Drohnen, brechen Wände auf und sichern das Objekt – Verteidiger verstärken, verbarrikadieren und stellen Fallen. Jede Wand ist eine Entscheidung. Jeder Operator hat eigene Waffen und Gadgets.</p>
+        <div class="keys" style="margin-top:26px">
+          <b>WASD</b><span>Bewegen · Shift Sprint · Strg Ducken</span><b>Maus</b><span>Zielen · Rechtsklick ADS</span>
+          <b>G / T</b><span>Gadget 1 / 2</span><b>Z</b><span>Drohne / Kameras</span>
+          <b>B</b><span>Verstärken / Barrikade (halten)</span><b>F</b><span>Tür öffnen · Barrikade lösen</span>
+          <b>V</b><span>Nahkampf (bricht Barrikaden)</span><b>X</b><span>Ping (Team)</span>
+          <b>Q / E</b><span>Lehnen · Kamera wechseln</span><b>M</b><span>Taktikkarte</span>
+          <b>R</b><span>Nachladen · 1/2 Waffen</span><b>TAB</b><span>Punktetafel · Enter Chat</span></div></div>
+      <div class="card col">
+        <h3>Spieler</h3><input id="nm" maxlength="16" placeholder="Name" value="${esc(settings.name || '')}">
+        <div class="sep"></div><h3>Karte</h3>
+        <div class="maps">${maps.map(m => `<div class="mapcard ${m.id === this.selMap ? 'sel' : ''}" data-m="${m.id}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></div>`).join('')}</div>
+        <div class="sep"></div>
+        <button class="primary" id="solo">▶ Solo gegen Bots</button>
+        <div class="row"><button id="quick">Schnellsuche</button><button id="create">Raum erstellen</button></div>
+        <div class="row"><input id="code" maxlength="4" placeholder="CODE"><button id="join">Beitreten</button></div>
+        <button id="set">Einstellungen</button><div class="err" id="err">${esc(err || '')}</div>
+      </div></div>`;
+    this.put('menu', n);
+    n.querySelectorAll('.mapcard').forEach(c => c.onclick = () => { this.selMap = c.dataset.m; localStorage.setItem('fp_map', this.selMap); n.querySelectorAll('.mapcard').forEach(x => x.classList.toggle('sel', x === c)); });
+    const nm = () => { const v = n.querySelector('#nm').value.trim() || 'Spieler' + Math.floor(Math.random() * 99); settings.name = v; this.cb.save(); return v; };
+    n.querySelector('#solo').onclick = () => this.cb.net('solo', { name: nm(), map: this.selMap });
+    n.querySelector('#quick').onclick = () => this.cb.net('quick', { name: nm() });
+    n.querySelector('#create').onclick = () => this.cb.net('create', { name: nm(), map: this.selMap });
+    n.querySelector('#join').onclick = () => this.cb.net('join', { name: nm(), code: n.querySelector('#code').value.trim().toUpperCase() });
+    n.querySelector('#set').onclick = () => this.settingsPanel(settings, true);
+  }
+
+  lobby(room, me, onTeam, onMap, onStart, onLeave, chat) {
+    const isHost = room.host === me; const mk = t => { const pl = room.players.filter(p => p.team === t); let h = pl.map(p => `<div class="slot ${p.id === me ? 'me' : ''}"><span>${esc(p.name)}${p.id === room.host ? ' ★' : ''}</span><em>${p.id === me ? 'DU' : ''}</em></div>`).join(''); for (let i = pl.length; i < 5; i++) h += '<div class="slot empty"><span>Bot (füllt auf)</span></div>'; return h; };
+    let n = this.screens.lobby; const fresh = !n;
+    if (fresh) n = el('div', 'screen'), this.put('lobby', n);
+    const chatHTML = n.querySelector('.chat') ? n.querySelector('.chat').innerHTML : '';
+    n.innerHTML = `<div class="card lobby"><h2>RAUM <span class="code">${room.code}</span></h2><div style="color:var(--mut);font-size:13px;letter-spacing:.15em">Gib den Code weiter, damit Freunde beitreten. Fehlende Plätze füllen Bots auf.</div>
+      <div class="teams"><div class="team a"><h4>TEAM A <span style="color:var(--mut)">(startet als ANGREIFER)</span></h4>${mk(0)}<button data-t="0" style="margin-top:8px">Beitreten</button></div>
+      <div class="team b"><h4>TEAM B <span style="color:var(--mut)">(startet als VERTEIDIGER)</span></h4>${mk(1)}<button data-t="1" style="margin-top:8px">Beitreten</button></div></div>
+      <h3 style="color:var(--mut);font-size:12px;letter-spacing:.3em;margin-bottom:8px">KARTE ${isHost ? '' : '(Host wählt)'}</h3>
+      <div class="maps" style="margin-bottom:14px">${room.maps.map(m => `<div class="mapcard ${m.id === room.map ? 'sel' : ''}" data-m="${m.id}" style="${isHost ? '' : 'pointer-events:none'}"><b>${esc(m.name)}</b></div>`).join('')}</div>
+      <div class="chat" id="lchat">${chatHTML}</div><div class="row" style="margin-bottom:12px"><input id="lci" placeholder="Nachricht …" maxlength="120"></div>
+      <div class="row"><button id="leave">Verlassen</button><button class="primary" id="start" ${isHost ? '' : 'disabled'}>${isHost ? '▶ Match starten' : 'Warte auf Host …'}</button></div></div>`;
+    n.querySelectorAll('[data-t]').forEach(b => b.onclick = () => onTeam(+b.dataset.t));
+    n.querySelectorAll('[data-m]').forEach(b => b.onclick = () => onMap(b.dataset.m));
+    n.querySelector('#start').onclick = onStart; n.querySelector('#leave').onclick = onLeave;
+    const ci = n.querySelector('#lci'); ci.onkeydown = e => { e.stopPropagation(); if (e.code === 'Enter' && ci.value.trim()) { chat(ci.value.trim()); ci.value = ''; } };
+  }
+  lobbyChat(from, text) { const c = this.screens.lobby && this.screens.lobby.querySelector('#lchat'); if (c) { c.insertAdjacentHTML('beforeend', `<div><b>${esc(from)}:</b> ${esc(text)}</div>`); c.scrollTop = 1e6; } }
+
+  // Operator-Auswahl
+  pick(game, roster, side, onPick, onReady, info) {
+    let n = this.screens.pick; if (!n) { n = el('div', 'pick'); this.put('pick', n); }
+    const mine = game.picks.get(game.me.id);
+    const taken = new Map(); for (const [id, p] of game.picks) if (p.side === side && p.op && id !== game.me.id) taken.set(p.op, id);
+    const stars = k => '★'.repeat(k) + '☆'.repeat(3 - k);
+    const ops = opsOfTeam(side).map(id => OPERATORS[id]);
+    n.innerHTML = `<div class="pick-head"><div><h2 style="color:${side === 0 ? 'var(--atk)' : 'var(--def)'}">${side === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG'} · OPERATOR WÄHLEN</h2><div class="sub">RUNDE ${info.round} · ${esc(info.map)} · ZIEL: <span style="color:var(--acc)">${esc(info.site)}</span></div></div><div class="pick-time" id="ptime">0</div></div>
+      <div class="ops">${ops.map(o => {
+        const by = taken.get(o.id); const p = WEAPONS[o.primary], s = WEAPONS[o.secondary];
+        return `<div class="op ${mine && mine.op === o.id ? 'sel' : ''} ${by ? 'taken' : ''}" data-o="${o.id}" style="--c:${o.color}"><div class="portrait">${o.name.slice(0, 2)}</div><h5>${o.name}</h5><div class="role">${o.role}</div>${by ? `<div class="who">${esc((roster.get(by) || {}).name || '')}</div>` : ''}
+          <p>${o.bio}</p><div class="stat"><span>PANZERUNG</span><i>${stars(o.armor)}</i></div><div class="stat"><span>TEMPO</span><i>${stars(4 - o.armor)}</i></div>
+          <div class="gear"><b style="color:var(--acc)">${GADGETS[o.g1[0]].icon} ${GADGETS[o.g1[0]].name} ×${o.g1[1]}</b><br><span style="color:var(--mut);font-size:11px">${GADGETS[o.g1[0]].desc}</span><br>${GADGETS[o.g2[0]].icon} ${GADGETS[o.g2[0]].name} ×${o.g2[1]}${o.rf ? `<br>▣ Verstärkungen ×${o.rf}` : ''}<br>▸ ${p.name} · ${s.name}</div></div>`;
+      }).join('')}</div>
+      <div class="pick-foot"><div class="brief">${side === 0 ? 'Schicke <b>Drohnen</b> (Z) voraus, markiere Verteidiger und brich dann koordiniert ein. Sichere das Objekt, indem du ' + RULES_CAP + ' s im Zielbereich bleibst.' : 'Nutze die Vorbereitung: <b>verstärke Wände</b> (B), <b>barrikadiere</b> Fenster und platziere Gadgets. Halte das Objekt bis zum Ablauf der Zeit.'}</div><button class="primary" id="ready">${mine && mine.op ? 'Bereit' : 'Operator wählen'}</button></div>`;
+    n.querySelectorAll('.op').forEach(c => c.onclick = () => { if (!c.classList.contains('taken')) onPick(c.dataset.o); });
+    n.querySelector('#ready').onclick = () => { if (mine && mine.op) onReady(); };
+  }
+  pickTime(t) { const e = this.screens.pick && this.screens.pick.querySelector('#ptime'); if (e) e.textContent = Math.max(0, Math.ceil(t)); }
+
+  pause(onResume, onSettings, onLeave, title = 'PAUSE') {
+    const n = el('div', 'pause'); n.innerHTML = `<div class="card col"><h3>${title}</h3><button class="primary" id="res">Fortsetzen</button><button id="set">Einstellungen</button><button id="lv">Match verlassen</button></div>`;
+    this.put('pause', n); n.querySelector('#res').onclick = () => { this.remove('pause'); onResume(); }; n.querySelector('#set').onclick = onSettings; n.querySelector('#lv').onclick = () => { this.remove('pause'); onLeave(); };
+  }
+
+  settingsPanel(s, fromMenu) {
+    const n = el('div', 'pause'); n.style.zIndex = 20;
+    n.innerHTML = `<div class="card col"><h3>Einstellungen</h3>
+      <div class="rowset">Mausempfindlichkeit<input type="range" id="s1" min="0.2" max="3" step="0.05" value="${s.sens}"></div>
+      <div class="rowset">Sichtfeld (FOV)<input type="range" id="s2" min="60" max="110" step="1" value="${s.fov}"></div>
+      <div class="rowset">Lautstärke<input type="range" id="s3" min="0" max="1" step="0.05" value="${s.volume}"></div>
+      <div class="rowset">Grafikqualität<select id="s4"><option value="low">Niedrig</option><option value="med">Mittel</option><option value="high">Hoch</option></select></div>
+      <div class="rowset">Y-Achse invertieren<input type="checkbox" id="s5" ${s.invert ? 'checked' : ''}></div>
+      <button class="primary" id="ok">Fertig</button></div>`;
+    this.root.appendChild(n); n.querySelector('#s4').value = s.quality;
+    const upd = () => { s.sens = +n.querySelector('#s1').value; s.fov = +n.querySelector('#s2').value; s.volume = +n.querySelector('#s3').value; s.quality = n.querySelector('#s4').value; s.invert = n.querySelector('#s5').checked; this.cb.apply(); };
+    n.querySelectorAll('input,select').forEach(i => i.oninput = upd); n.querySelector('#ok').onclick = () => { upd(); n.remove(); this.cb.save(); };
+  }
+
+  endCard(data, mySide, onDone) {
+    const n = el('div', 'screen dim'); const w = data.winner;
+    const rows = t => data.players.filter(p => p.team === t).sort((a, b) => b.pts - a.pts).map(p => `<tr><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td><td>${p.pts}</td></tr>`).join('');
+    n.innerHTML = `<div class="card" style="min-width:min(760px,92vw)"><h2 style="text-align:center;letter-spacing:.3em;font-size:38px;margin-bottom:6px">${w < 0 ? 'UNENTSCHIEDEN' : 'TEAM ' + (w === 0 ? 'A' : 'B') + ' GEWINNT'}</h2><div style="text-align:center;color:var(--acc);font-size:30px;letter-spacing:.3em;margin-bottom:18px">${data.score[0]} : ${data.score[1]}</div>
+      <div class="sb" style="position:static;transform:none;width:auto;padding:0;background:none;border:0"><table><tr><td colspan=4 class="tA">▌ TEAM A</td></tr><tr><th>SPIELER</th><th>K</th><th>T</th><th>PUNKTE</th></tr>${rows(0)}<tr><td colspan=4 class="tB">▌ TEAM B</td></tr><tr><th>SPIELER</th><th>K</th><th>T</th><th>PUNKTE</th></tr>${rows(1)}</table></div>
+      <button class="primary" id="ok" style="width:100%;margin-top:16px">Zurück zur Lobby</button></div>`;
+    this.put('end', n); n.querySelector('#ok').onclick = () => { this.remove('end'); onDone(); };
+  }
+}
+const RULES_CAP = 8;

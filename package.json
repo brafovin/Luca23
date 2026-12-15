@@ -1,0 +1,9 @@
+{
+  "name": "fracture-point",
+  "version": "1.0.0",
+  "description": "FRACTURE POINT – taktischer 5v5 Multiplayer-FPS (Browser)",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": { "start": "node server/server.js", "test": "node tools/selftest.js" },
+  "dependencies": { "three": "^0.187.0", "ws": "^8.18.0" }
+}

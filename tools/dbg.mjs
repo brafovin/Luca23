@@ -1,0 +1,13 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+p.on('pageerror', e => console.log('PAGEERROR', e.message));
+await p.goto('http://localhost:3000/'); await p.waitForTimeout(800);
+await p.fill('#nm', 'T'); await p.click('#solo'); await p.waitForTimeout(2500);
+await p.click('.op:not(.taken)'); await p.waitForTimeout(200); await p.click('#ready'); await p.waitForTimeout(2000);
+const r = await p.evaluate(() => { const g = window.__game, gf = window.__gfx; return { cam: gf.camera.position.toArray(), rot: [gf.camera.rotation.x, gf.camera.rotation.y], wc: gf.world.children.length, sc: gf.scene.children.length, fov: gf.camera.fov, aspect: gf.camera.aspect, yaw: g.yaw, calls: gf.renderer.info.render.calls, tris: gf.renderer.info.render.triangles, active: g.active }; });
+console.log(JSON.stringify(r));
+await p.evaluate(() => { const g = window.__game; g.yaw = Math.PI / 2; g.pitch = -0.05; });
+await p.waitForTimeout(500);
+await p.screenshot({ path: process.argv[2] + '/dbg.png' });
+await b.close();
