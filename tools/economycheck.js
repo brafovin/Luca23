@@ -9,14 +9,12 @@ const throws = (fn, code) => { try { fn(); return false; } catch (e) { return e.
 const rid = () => crypto.randomBytes(8).toString('hex');
 
 // ---- Konto
-const { token, profile } = eco.register('TestPilot', 'geheim123');
-const a = eco.authToken(token);
-ok(a && a.name === 'TestPilot' && profile.coins === 250, 'Registrierung, Startguthaben 250 Coins');
-ok(throws(() => eco.register('testpilot', 'anderes123'), 'name_taken'), 'Name nur einmal vergeben (ohne Groß/Klein)');
-ok(throws(() => eco.login('TestPilot', 'falsch'), 'bad_login'), 'Falsches Passwort wird abgelehnt');
-ok(eco.login('TestPilot', 'geheim123').token.length === 64, 'Login mit richtigem Passwort');
-ok(!JSON.stringify(db).includes('geheim123'), 'Passwort nie im Klartext gespeichert');
-ok(eco.authToken('x'.repeat(64)) === null, 'Ungültiges Token liefert kein Konto');
+const PW = { alg: 'scrypt', N: 16384, r: 8, p: 1, len: 64, salt: 'x', hash: 'y' };   // Passwort-Prüfung steht in tools/authcheck.js
+const a = eco.createAccount('TestPilot', PW, 'pilot@example.com'); const profile = eco.profile(a);
+ok(a.name === 'TestPilot' && profile.coins === 250 && profile.avatar === 'a1', 'Konto angelegt, Startguthaben 250 Coins');
+ok(throws(() => eco.createAccount('testpilot', PW), 'name_taken'), 'Name nur einmal vergeben (ohne Groß/Klein)');
+ok(!JSON.stringify(profile).includes('pilot@example.com') && profile.email === 'pi***@example.com', 'Profil enthält die E-Mail nur maskiert, nie den Passwort-Hash');
+ok(!('pw' in profile), 'Profil enthält keinen Passwort-Hash');
 
 // ---- Shop
 a.coins = 1000;
@@ -50,7 +48,7 @@ a.coins = 250; const pr = rid(); eco.openPack(a, 'standard', pr, false); const c
 ok(a.coins === c0, 'Pack-Öffnen ist idempotent (keine zweite Abbuchung)');
 
 // ---- Levels / Battle Pass / Belohnungen
-const b = eco.authToken(eco.register('BPTester', 'passwort1').token);
+const b = eco.createAccount('BPTester', PW);
 const aw = eco.awardRound(b.id, 'm1|1|' + b.id, { won: true, kills: 3, heads: 1, marks: 0, rf: 2 });
 ok(aw && aw.coins === 100 && b.coins === 350, 'Siegrunde: +100 Coins');
 ok(eco.awardRound(b.id, 'm1|1|' + b.id, { won: true, kills: 3 }) === null && b.coins === 350, 'Dieselbe Runde zählt nur einmal');
@@ -84,6 +82,12 @@ const open = b.mis.list.find(x => x.prog < S.MISSION_POOL.find(d => d.id === x.i
 ok(throws(() => eco.claimMission(b, open.id), 'not_done'), 'Unfertige Mission nicht abholbar');
 const def = S.MISSION_POOL.find(x => x.id === open.id); open.prog = def.goal; const cm = eco.claimMission(b, def.id);
 ok(cm.coins === def.coins && throws(() => eco.claimMission(b, def.id), 'claimed'), 'Mission abholen, nur einmal');
+
+// ---- Match-Statistik (Sieg/Niederlage)
+const mk = eco.createAccount('MatchTester', PW); ok(eco.recordMatch(mk.id, 'mx|m|' + mk.id, { won: true }).mw === 1, 'Matchsieg gezählt');
+ok(eco.recordMatch(mk.id, 'mx|m|' + mk.id, { won: true }) === null && mk.stats.mw === 1, 'Dasselbe Match zählt nur einmal');
+eco.recordMatch(mk.id, 'my|m|' + mk.id, { won: false }); ok(mk.stats.mw === 1 && mk.stats.ml === 1 && mk.stats.mp === 2 && eco.profile(mk).stats.ml === 1, 'Niederlage gezählt, Profil zeigt Statistik');
+ok(throws(() => eco.setAvatar(mk, 'zzz'), 'bad_avatar') && eco.setAvatar(mk, 'a5').avatar === 'a5', 'Profilbild nur aus der Liste wählbar');
 
 // ---- Persistenz
 const { flush } = await import('../server/db.js'); flush();

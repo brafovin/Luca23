@@ -12,7 +12,7 @@ const r2 = v => Math.round(v * 100) / 100;
 const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
 // Vom Server gesetzt (Konto-System): (acctId, key, info) => Belohnung | null. Fehlt im Browser-Solo-Modus.
-export const hooks = { award: null };
+export const hooks = { award: null, match: null };
 export class Room {
   constructor(code, onEmpty) {
     this.code = code; this.onEmpty = onEmpty;
@@ -109,7 +109,7 @@ export class Room {
       while (n < 5) { const b = this.mkPlayer(this.nextId++, BOT_NAMES[(this.nextId * 7) % BOT_NAMES.length], true); b.team = t; b.ready = true; this.players.set(b.id, b); n++; }
     }
     this.state = 'match'; this.round = 0; this.score = [0, 0]; this.swapped = false; this.matchId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    for (const p of this.players.values()) { p.kills = p.deaths = p.pts = p.hs = 0; p.op = null; }
+    for (const p of this.players.values()) { p.kills = p.deaths = p.pts = p.hs = 0; p.op = null; p.mr = 0; }
     this.broadcast({ t: 'match', map: this.mapId, name: this.world.meta.name });
     this.sendRoom();
     this.startRound();
@@ -117,6 +117,8 @@ export class Room {
 
   endMatch(force) {
     const w = this.score[0] > this.score[1] ? 0 : this.score[1] > this.score[0] ? 1 : -1;
+    // Sieg/Niederlage für die Spielerstatistik: nur reguläres Ende, kein Unentschieden, nur wer mindestens 2 Runden aktiv mitgespielt hat
+    if (!force && w !== -1 && hooks.match) for (const p of this.humans()) { if (p.acct && (p.mr || 0) >= 2) { try { hooks.match(p.acct, `${this.matchId}|m|${p.acct}`, { won: p.team === w }); } catch (e) { console.error('[match]', e); } } }
     this.broadcast({ t: 'matchend', winner: w, score: this.score, force: !!force, players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, k: p.kills, d: p.deaths, pts: p.pts, bot: p.bot })) });
     // Bots entfernen, zurück in die Lobby
     for (const p of [...this.players.values()]) { if (p.bot) this.players.delete(p.id); else { p.ready = false; p.op = null; p.alive = false; } }
@@ -206,6 +208,7 @@ export class Room {
     if (!hooks.award || this.solo && false) return;
     for (const p of this.humans()) {
       if (!p.acct || p.rs.act < 4) continue;                         // nur wer tatsächlich mitgespielt hat
+      p.mr = (p.mr || 0) + 1;                                        // aktiv gespielte Runden dieses Matches
       const info = { won: p.side === winSide, kills: p.kills - p.rs.k0, heads: p.hs - p.rs.h0, marks: p.rs.marks, rf: p.rs.rf };
       let r = null; try { r = hooks.award(p.acct, `${this.matchId}|${this.round}|${p.acct}`, info); } catch (e) { console.error('[award]', e); }
       if (r) this.send(p, { t: 'award', ...r, won: info.won, kills: info.kills });

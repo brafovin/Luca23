@@ -1,19 +1,28 @@
 import { Room } from './room.js';
 
 // Vom Server (server.js) gesetzt: Konto-Anbindung. Im Browser-Solo-Modus bleibt sie leer (keine Konten).
-export const hooks = { auth: null, loadout: null };
+export const hooks = { ticket: null, loadout: null };
+const conns = new Set();
+// Meldet Verbindungen ab, deren Sitzung beendet wurde (Abmelden, Passwortwechsel, "überall abmelden"). sel: { sid } oder { acct, except }
+export function unbind(sel) {
+  for (const ws of conns) {
+    if (!ws.acct || !(sel.sid ? ws.sid === sel.sid : ws.acct === sel.acct && ws.sid !== sel.except)) continue;
+    const p = ws.room && ws.room.players.get(ws.pid); if (p) { p.acct = null; p.sk = null; }
+    ws.acct = null; ws.sid = null; try { ws.send(JSON.stringify({ t: 'authed', ok: false })); } catch { /* Verbindung weg */ }
+  }
+}
 const rooms = new Map();
 const code = () => { let c; do { c = Math.random().toString(36).slice(2, 6).toUpperCase(); } while (rooms.has(c)); return c; };
 const mkRoom = () => { const r = new Room(code(), rm => rooms.delete(rm.code)); rooms.set(r.code, r); return r; };
 
 export function handleConnection(ws) {
-  ws.name = 'Spieler'; ws.room = null; ws.pid = 0;
+  ws.name = 'Spieler'; ws.room = null; ws.pid = 0; ws.acct = null; ws.sid = null; conns.add(ws);
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
-    if (m.t === 'auth') {
-      const a = hooks.auth && hooks.auth(m.token);
-      if (a) { ws.acct = a.id; ws.name = a.name; ws.send(JSON.stringify({ t: 'authed', ok: true, name: a.name })); } else { ws.acct = null; ws.send(JSON.stringify({ t: 'authed', ok: false })); }
+    if (m.t === 'auth') {   // Einmal-Ticket aus POST /api/ws-ticket (nur mit gültiger Cookie-Sitzung erhältlich)
+      const a = m.ticket && hooks.ticket && hooks.ticket(m.ticket);
+      if (a) { ws.acct = a.id; ws.sid = a.sid; ws.name = a.name; ws.send(JSON.stringify({ t: 'authed', ok: true, name: a.name })); } else { ws.acct = null; ws.sid = null; ws.send(JSON.stringify({ t: 'authed', ok: false })); }
       return;
     }
     if (m.t === 'hello') { ws.name = String(m.name || 'Spieler').slice(0, 16); return; }
@@ -37,7 +46,7 @@ export function handleConnection(ws) {
     }
     if (ws.room) { const p = ws.room.players.get(ws.pid); if (p) ws.room.onMessage(p, m); }
   });
-  ws.on('close', () => leave(ws));
+  ws.on('close', () => { conns.delete(ws); leave(ws); });
   ws.on('error', () => {});
 }
 function leave(ws) { if (ws.room) { ws.room.removePlayer(ws.pid); ws.room = null; } }

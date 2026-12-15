@@ -1,7 +1,8 @@
 // FRACTURE POINT – Hauptmenü: Profil, Spielen/Gruppe, Operatoren, Shop, Packs, Inventar, Battle Pass, Missionen
 import { OPERATORS, WEAPONS, GADGETS, opsOfTeam } from '../shared/data.js';
-import { ITEMS, ITEM, CATS, SLOTS, RARITY, PACKS, packCards, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, PREMIUM_PRICE_CENTS, DEFAULT_EQUIP } from '../shared/shop.js';
-import { itemIcon, packIcon } from './icons.js';
+import { AVATARS, ITEMS, ITEM, CATS, SLOTS, RARITY, PACKS, packCards, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, PREMIUM_PRICE_CENTS, DEFAULT_EQUIP } from '../shared/shop.js';
+import { itemIcon, packIcon, avatarIcon } from './icons.js';
+import { strength } from './login.js';
 import { api } from './api.js';
 import { esc, el } from './hud.js';
 
@@ -9,13 +10,13 @@ const COIN = '<i class="coin"></i>';
 const fmt = n => Number(n).toLocaleString('de-DE');
 const eur = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
 const SHOP_CATS = [['all', 'Alle'], ['wskin', 'Waffen-Skins'], ['cskin', 'Charakter-Skins'], ['outfit', 'Outfits'], ['charm', 'Anhänger'], ['emote', 'Emotes'], ['pack', 'Packs']];
-const TABS = [['play', 'Spielen'], ['ops', 'Operatoren'], ['shop', 'Shop'], ['inv', 'Inventar'], ['bp', 'Battle Pass'], ['mis', 'Missionen']];
+const TABS = [['play', 'Spielen'], ['ops', 'Operatoren'], ['shop', 'Shop'], ['inv', 'Inventar'], ['bp', 'Battle Pass'], ['mis', 'Missionen'], ['prof', 'Profil']];
 
 export class Menu {
   constructor(ui, opts) {
     this.ui = ui; this.o = opts; this.tab = 'play'; this.shopCat = 'all'; this.invCat = 'wskin'; this.sel = null; this.opSide = 0; this.opSel = null; this.busy = false;
     this.preview = {}; this.node = null; this.lobby = null;
-    api.onChange(() => { if (this.node) { this.renderTop(); if (this.tab !== 'play' && this.tab !== 'ops') this.renderTab(true); this.syncLobby(); } });
+    api.onChange(() => { if (this.node) { if (this.tab === 'prof' && document.activeElement && document.activeElement.closest && document.activeElement.closest('.psec')) { this.renderTop(); return; } this.renderTop(); if (this.tab !== 'play' && this.tab !== 'ops') this.renderTab(true); this.syncLobby(); } });
   }
   setLobby(l) { this.lobby = l; this.syncLobby(); }
   loadout() { return { ...DEFAULT_EQUIP, ...((api.profile && api.profile.equip) || {}), ...this.preview }; }
@@ -26,7 +27,7 @@ export class Menu {
   show(err) {
     this.err = err || '';
     const n = el('div', 'home'); this.node = n; this.ui.put('menu', n);
-    n.innerHTML = `<div class="topbar"></div><div class="tabbody"></div><div class="botbar"></div>`;
+    n.innerHTML = `<div class="topbar"></div><div class="bnr"></div><div class="tabbody"></div><div class="botbar"></div>`;
     this.renderTop(); this.renderTab(); this.renderBot();
     if (this.lobby) { this.lobby.show(true); this.syncLobby(); const f = this.o.settings.prefOp && this.o.settings.prefOp[this.opSide]; if (f) this.lobby.setOperator(f, this.opSide); }
   }
@@ -38,16 +39,16 @@ export class Menu {
   renderTop() {
     const t = this.node && this.node.querySelector('.topbar'); if (!t) return; const p = this.p;
     t.innerHTML = `<div class="brand">FRACTURE<b>POINT</b></div>
-      <nav>${TABS.map(([id, nm]) => `<button class="nav ${this.tab === id ? 'on' : ''}" data-tab="${id}">${nm}</button>`).join('')}</nav>
+      <nav>${TABS.filter(t => t[0] !== 'prof').map(([id, nm]) => `<button class="nav ${this.tab === id ? 'on' : ''}" data-tab="${id}">${nm}</button>`).join('')}</nav>
       <div class="acct">${p ? `<div class="coins" title="Coins">${COIN}<b>${fmt(p.coins)}</b></div>
-        <button class="prof" data-act="profile"><span class="lv">${p.level}</span><span class="pn">${esc(p.name)}</span></button>`
+        <button class="prof ${this.tab === 'prof' ? 'on' : ''}" data-act="profile" title="Profil"><img src="${avatarIcon(p.avatar || 'a1', 40)}" width="30" height="30" alt=""><span class="lv">${p.level}</span><span class="pn">${esc(p.name)}</span></button>`
         : `<button class="primary sm" data-act="login">${api.available === false ? 'Offline-Modus' : 'Anmelden'}</button>`}
         <button class="ico" data-act="settings" title="Einstellungen">⚙</button></div>`;
     t.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.go(b.dataset.tab));
     t.querySelector('[data-act="settings"]').onclick = () => this.o.settingsPanel();
     const lg = t.querySelector('[data-act="login"]'); if (lg) lg.onclick = () => this.o.loginScreen();
-    const pr = t.querySelector('[data-act="profile"]'); if (pr) pr.onclick = () => this.profileModal();
-    this.renderBot();
+    const pr = t.querySelector('[data-act="profile"]'); if (pr) pr.onclick = () => this.go('prof');
+    this.renderBanner(); this.renderBot();
   }
   renderBot() {
     const b = this.node && this.node.querySelector('.botbar'); if (!b) return; const p = this.p;
@@ -59,7 +60,7 @@ export class Menu {
   renderTab(keepScroll) {
     const body = this.node && this.node.querySelector('.tabbody'); if (!body) return; const sc = keepScroll ? (body.querySelector('.scroll') || {}).scrollTop : 0; const scx = keepScroll ? (body.querySelector('.bptrack') || {}).scrollLeft : 0;
     body.className = 'tabbody t-' + this.tab; body.innerHTML = '';
-    ({ play: () => this.tPlay(body), ops: () => this.tOps(body), shop: () => this.tShop(body), inv: () => this.tInv(body), bp: () => this.tBp(body), mis: () => this.tMis(body) })[this.tab]();
+    ({ play: () => this.tPlay(body), ops: () => this.tOps(body), shop: () => this.tShop(body), inv: () => this.tInv(body), bp: () => this.tBp(body), mis: () => this.tMis(body), prof: () => this.tProf(body) })[this.tab]();
     if (keepScroll) { const s = body.querySelector('.scroll'); if (s) s.scrollTop = sc; const x = body.querySelector('.bptrack'); if (x) x.scrollLeft = scx; }
   }
   gate(body, why) {
@@ -252,11 +253,48 @@ export class Menu {
     body.querySelectorAll('[data-chal]').forEach(b => b.onclick = () => this.act(async () => { const j = await api.claimChallenge(b.dataset.chal); this.toast(`+${j.coins} Coins · +${j.xp} XP`, 'good'); }));
   }
 
-  // ------------------------------------------------------------ Profil
-  profileModal() {
-    const p = this.p, s = p.stats, ov = el('div', 'modal'); document.body.appendChild(ov);
-    ov.innerHTML = `<div class="mcard"><h2>${esc(p.name)} <small>Level ${p.level}</small></h2><div class="stats"><div><b>${fmt(s.kills)}</b><span>Abschüsse</span></div><div><b>${fmt(s.heads)}</b><span>Kopfschüsse</span></div><div><b>${fmt(s.wins)}</b><span>Rundensiege</span></div><div><b>${fmt(s.rounds)}</b><span>Runden</span></div></div>
-      <div class="row"><button id="out">Abmelden</button><button class="primary" id="x">Schließen</button></div></div>`;
-    ov.querySelector('#x').onclick = () => ov.remove(); ov.querySelector('#out').onclick = async () => { ov.remove(); await api.logout(); this.o.onLogout(); };
+  // ------------------------------------------------------------ Profil / Konto-Sicherheit
+  renderBanner() {
+    const b = this.node && this.node.querySelector('.bnr'); if (!b) return; const p = this.p; b.innerHTML = '';
+    if (!p || this.tab === 'prof') return;
+    if (!p.email) b.innerHTML = '<div class="banner"><span>⚠ Für dieses Konto ist noch keine E-Mail-Adresse hinterlegt. Hinterlege eine, um dein Konto zu sichern und dein Passwort zurücksetzen zu können.</span><button class="primary sm" data-b="mail">Jetzt hinterlegen</button></div>';
+    else if (!p.emailVerified) b.innerHTML = `<div class="banner"><span>✉ Deine E-Mail-Adresse <b>${esc(p.email)}</b> ist noch nicht bestätigt.</span><button class="sm" data-b="resend">Bestätigungs-Mail senden</button></div>`;
+    const m = b.querySelector('[data-b="mail"]'); if (m) m.onclick = () => this.go('prof');
+    const r = b.querySelector('[data-b="resend"]'); if (r) r.onclick = async () => { r.disabled = true; try { await api.resend(); this.toast('Bestätigungs-Mail wurde gesendet.' + (api.mail ? '' : ' (Dieser Server hat keinen Mailversand – siehe data/outbox.log.)'), 'good'); } catch (e) { this.toast(esc(e.message), 'bad'); r.disabled = false; } };
+  }
+  tProf(body) {
+    if (this.need()) return this.gate(body, 'Profil');
+    const p = this.p, s = p.stats, mp = (s.mw || 0) + (s.ml || 0), rate = mp ? Math.round((s.mw || 0) / mp * 100) + ' %' : '–', lvPct = p.xpNext ? Math.min(100, p.xp / p.xpNext * 100) : 100;
+    const owned = p.inv.length, total = ITEMS.length, since = new Date(p.created).toLocaleDateString('de-DE', { year: 'numeric', month: 'long', day: 'numeric' });
+    const eq = SLOTS.map(sl => { const it = ITEM[p.equip[sl]]; return it ? `<div class="icard owned" style="--r:${RARITY[it.rarity].color}"><div class="im"><img src="${itemIcon(it, 160, 108)}" alt=""></div><div class="ci"><span class="rar">${CATS[sl]}</span><b>${esc(it.name)}</b></div></div>` : ''; }).join('');
+    body.innerHTML = `<div class="profwrap"><div class="panel pcard"><img class="av" src="${avatarIcon(p.avatar, 224)}" alt="Profilbild"><h2>${esc(p.name)}</h2>
+        <div class="meta">LEVEL ${p.level} · ${fmt(p.xp)} / ${fmt(p.xpNext)} XP<div class="track" style="margin:6px 0"><i style="width:${lvPct}%"></i></div>${COIN}<b style="color:var(--txt)">${fmt(p.coins)}</b> Coins<br>Battle Pass Stufe ${p.bp.tier}${p.bp.premium ? ' · PREMIUM' : ''}<br>Dabei seit ${since}</div>
+        ${p.email ? `<div class="meta">${esc(p.email)}</div><span class="vbadge ${p.emailVerified ? 'ok' : 'no'}">${p.emailVerified ? 'E-MAIL BESTÄTIGT' : 'E-MAIL UNBESTÄTIGT'}</span>` : '<span class="vbadge no">KEINE E-MAIL HINTERLEGT</span>'}
+        <button id="out" style="margin-top:8px;width:100%">Abmelden</button></div>
+      <div class="panel"><div class="scroll" style="display:flex;flex-direction:column;gap:18px">
+        <section><h3>Profilbild</h3><div class="avgrid">${AVATARS.map(a => `<button data-av="${a}" class="${p.avatar === a ? 'on' : ''}" title="${a}"><img src="${avatarIcon(a, 96)}" alt=""></button>`).join('')}</div></section>
+        <section><h3>Statistik</h3><div class="pstats"><div><b>${fmt(s.mw || 0)}</b><span>MATCHES GEWONNEN</span></div><div><b>${fmt(s.ml || 0)}</b><span>MATCHES VERLOREN</span></div><div><b>${rate}</b><span>SIEGQUOTE</span></div><div><b>${fmt(s.rounds)}</b><span>RUNDEN</span></div>
+          <div><b>${fmt(s.wins)}</b><span>RUNDENSIEGE</span></div><div><b>${fmt(s.kills)}</b><span>ABSCHÜSSE</span></div><div><b>${fmt(s.heads)}</b><span>KOPFSCHÜSSE</span></div><div><b>${s.rounds ? (s.kills / s.rounds).toFixed(2) : '–'}</b><span>ABSCHÜSSE / RUNDE</span></div></div></section>
+        <section><h3>Ausgerüstet <small>${owned} / ${total} Gegenstände im Inventar</small></h3><div class="invgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${eq}</div></section>
+        <section class="psec"><h3>Sicherheit</h3>${p.email ? '' : `<p class="small">Dieses Konto hat keine E-Mail-Adresse. Hinterlege eine, um dein Passwort per E-Mail zurücksetzen zu können.</p>
+          <label class="fld"><span>E-Mail-Adresse</span><div class="inp"><input id="se" type="text" maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div></label><label class="fld"><span>Aktuelles Passwort</span><div class="inp"><input id="sp" type="password" maxlength="200" autocomplete="current-password"></div></label><button class="primary" id="sgo">E-Mail hinterlegen</button><hr style="border-color:var(--line);width:100%">`}
+          <h3 style="font-size:14px">Passwort ändern</h3>
+          <label class="fld"><span>Aktuelles Passwort</span><div class="inp"><input id="pc" type="password" maxlength="200" autocomplete="current-password"></div></label>
+          <label class="fld"><span>Neues Passwort</span><div class="inp"><input id="pn" type="password" maxlength="100" autocomplete="new-password"></div></label><div class="meter" id="pm" data-n="0"><i></i><i></i><i></i><i></i><b></b></div>
+          <label class="fld"><span>Neues Passwort bestätigen</span><div class="inp"><input id="pq" type="password" maxlength="100" autocomplete="new-password"></div></label>
+          <div class="err" id="perr"></div><button class="primary" id="pgo">Passwort ändern</button><p class="small">Beim Ändern werden alle anderen Geräte abgemeldet.</p>
+          <h3 style="font-size:14px">Angemeldete Geräte</h3><div id="sess"><p class="small">Lade …</p></div><button id="lall">Überall abmelden</button></section>
+      </div></div></div>`;
+    body.querySelectorAll('[data-av]').forEach(b => b.onclick = () => this.act(async () => { await api.setAvatar(b.dataset.av); }));
+    body.querySelector('#out').onclick = async () => { await api.logout(); this.o.onLogout(); };
+    const pn = body.querySelector('#pn'); pn.oninput = () => { const st = strength(pn.value, { name: p.name }), m = body.querySelector('#pm'); m.dataset.n = pn.value ? st.n : 0; m.querySelector('b').textContent = pn.value ? st.label : ''; };
+    body.querySelectorAll('.psec input').forEach(i => i.onkeydown = e => e.stopPropagation());
+    const perr = body.querySelector('#perr');
+    body.querySelector('#pgo').onclick = async e => { const b = e.currentTarget; perr.textContent = ''; b.disabled = true; try { await api.changePassword(body.querySelector('#pc').value, pn.value, body.querySelector('#pq').value); ['#pc', '#pn', '#pq'].forEach(x => body.querySelector(x).value = ''); this.toast('Passwort geändert. Andere Geräte wurden abgemeldet.', 'good'); loadSess(); } catch (x) { perr.textContent = x.message; } b.disabled = false; };
+    const sg = body.querySelector('#sgo'); if (sg) sg.onclick = async () => { sg.disabled = true; try { await api.setEmail(body.querySelector('#se').value, body.querySelector('#sp').value); this.toast('Wir haben dir eine Bestätigungs-Mail geschickt.' + (api.mail ? '' : ' (Kein Mailversand auf diesem Server – siehe data/outbox.log.)'), 'good'); } catch (x) { this.toast(esc(x.message), 'bad'); sg.disabled = false; } };
+    body.querySelector('#lall').onclick = async () => { await api.logoutAll(); this.o.onLogout(); };
+    const uaName = ua => { const b = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser', o = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : ''; return b + (o ? ' auf ' + o : ''); };
+    const loadSess = async () => { const box = body.querySelector('#sess'); if (!box) return; try { const l = await api.sessions(); box.innerHTML = l.map(x => `<div class="sess"><div>${esc(uaName(x.ua || ''))} ${x.current ? '<span class="cur">DIESES GERÄT</span>' : ''}<small>Zuletzt aktiv ${new Date(x.last).toLocaleString('de-DE')} · ${x.remember ? 'dauerhaft' : 'nur Sitzung'}</small></div>${x.current ? '' : `<button class="sm" data-rv="${x.id}">Abmelden</button>`}</div>`).join(''); box.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api.revokeSession(b.dataset.rv); loadSess(); } catch (x) { this.toast(esc(x.message), 'bad'); } }); } catch (x) { box.innerHTML = `<p class="small">${esc(x.message)}</p>`; } };
+    loadSess();
   }
 }

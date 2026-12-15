@@ -4,6 +4,13 @@
   "description": "FRACTURE POINT – taktischer 5v5 Multiplayer-FPS (Browser)",
   "type": "module",
   "main": "server/server.js",
-  "scripts": { "start": "node server/server.js", "test": "node tools/selftest.js" },
-  "dependencies": { "three": "^0.187.0", "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tools/selftest.js"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.7",
+    "three": "^0.187.0",
+    "ws": "^8.18.0"
+  }
 }

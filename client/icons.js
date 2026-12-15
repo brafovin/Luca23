@@ -101,3 +101,20 @@ export function packIcon(pack, w = 220, h = 150) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); bg(c, w, h, pack.color); drawPack(c, w, h, pack);
   const url = cv.toDataURL('image/png'); cache.set(key, url); return url;
 }
+
+// ---------------------------------------------------------------- Profilbilder (Vektor, nur die ID wird gespeichert)
+const AV = [['#ff9b2e', 'chev'], ['#4fc3f7', 'hex'], ['#66d98c', 'cross'], ['#ef5350', 'bolt'], ['#b388ff', 'dia'], ['#ffd54f', 'star'], ['#26c6da', 'chev'], ['#ff7043', 'hex'], ['#9ccc65', 'bolt'], ['#ec407a', 'cross'], ['#8fa3bf', 'dia'], ['#f3f5f8', 'star']];
+const EMBLEM = {
+  chev: c => `<path d="M22 58 L50 30 L78 58 L78 72 L50 44 L22 72Z" fill="${c}"/><path d="M30 76 L50 56 L70 76" fill="none" stroke="${c}" stroke-width="5" opacity=".55"/>`,
+  hex: c => `<polygon points="50,20 76,35 76,65 50,80 24,65 24,35" fill="none" stroke="${c}" stroke-width="6"/><polygon points="50,36 63,44 63,58 50,66 37,58 37,44" fill="${c}"/>`,
+  cross: c => `<circle cx="50" cy="50" r="23" fill="none" stroke="${c}" stroke-width="5"/><path d="M50 14V36M50 64V86M14 50H36M64 50H86" stroke="${c}" stroke-width="5"/><circle cx="50" cy="50" r="4" fill="${c}"/>`,
+  bolt: c => `<path d="M56 14 L28 54 H46 L40 86 L72 42 H53Z" fill="${c}"/>`,
+  dia: c => `<path d="M50 14 L82 50 L50 86 L18 50Z" fill="none" stroke="${c}" stroke-width="6"/><path d="M50 32 L66 50 L50 68 L34 50Z" fill="${c}"/>`,
+  star: c => `<path d="M50 14 L58 40 L86 40 L63 56 L72 84 L50 67 L28 84 L37 56 L14 40 L42 40Z" fill="${c}"/>`,
+};
+export function avatarIcon(id, size = 96) {
+  const key = 'av_' + id + size; if (cache.has(key)) return cache.get(key);
+  const [col, em] = AV[Math.max(0, Number(String(id).slice(1)) - 1)] || AV[0];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2431"/><stop offset="1" stop-color="#0b0f15"/></linearGradient><radialGradient id="r" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#g)"/><rect width="100" height="100" fill="url(#r)"/>${EMBLEM[em](col)}<path d="M4 20V4H20M80 4H96V20M96 80V96H80M20 96H4V80" fill="none" stroke="${col}" stroke-width="2" opacity=".7"/></svg>`;
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); cache.set(key, url); return url;
+}

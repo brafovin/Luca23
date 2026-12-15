@@ -1,7 +1,7 @@
 // FRACTURE POINT – Konten, Coins, Shop, Packs, Battle Pass, Missionen (alles serverseitig maßgeblich)
 import crypto from 'crypto';
 import { db, save } from './db.js';
-import { ITEM, ITEMS, PACKS, RARITY, SLOTS, DEFAULT_EQUIP, DEFAULT_OWNED, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, LEVEL_MAX, levelXp, levelReward,
+import { AVATARS, DEFAULT_AVATAR, ITEM, ITEMS, PACKS, RARITY, SLOTS, DEFAULT_EQUIP, DEFAULT_OWNED, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, LEVEL_MAX, levelXp, levelReward,
   MISSION_POOL, CHALLENGES, ROUND_COINS, ROUND_XP, MAX_ROUND_AWARDS_PER_MATCH, PREMIUM_PRICE_CENTS, PREMIUM_CURRENCY, packPool } from '../shared/shop.js';
 
 export class EcoError extends Error { constructor(code, msg, status = 400) { super(msg); this.code = code; this.status = status; } }
@@ -9,43 +9,27 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const now = () => Date.now();
 const STARTER_COINS = 250;
 export const DAILY_ROUND_COIN_CAP = 1500;   // Schutz vor Coin-Farming (AFK/Bot-Runden): max. Coins aus Runden pro Tag (UTC)
-const SESSION_MS = 30 * 24 * 3600 * 1000;
 
-// ---------------------------------------------------------------- Konten
-function hashPw(pw, salt = crypto.randomBytes(16).toString('hex')) { return { salt, hash: crypto.scryptSync(pw, salt, 64).toString('hex') }; }
-function checkPw(pw, rec) { const h = crypto.scryptSync(pw, rec.salt, 64); const b = Buffer.from(rec.hash, 'hex'); return b.length === h.length && crypto.timingSafeEqual(h, b); }
-const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ');
-const validName = n => /^[A-Za-z0-9ÄÖÜäöüß_\- ]{3,16}$/.test(n);
+// ---------------------------------------------------------------- Konten (Anmeldung/Sitzungen/Passwörter: siehe auth.js)
+export const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ');
+export const validName = n => /^[A-Za-z0-9ÄÖÜäöüß_\- ]{3,16}$/.test(n);
+const RESERVED = new Set(['admin', 'administrator', 'system', 'server', 'moderator', 'support', 'staff', 'root', 'gast', 'guest', 'spieler', 'fracturepoint', 'fracture point']);
+export const reservedName = n => RESERVED.has(n.toLowerCase());
 
-export function register(name, password) {
-  name = cleanName(name); password = String(password || '');
-  if (!validName(name)) throw new EcoError('bad_name', 'Name: 3–16 Zeichen (Buchstaben, Ziffern, _ -).');
-  if (password.length < 6 || password.length > 100) throw new EcoError('bad_pw', 'Passwort: mindestens 6 Zeichen.');
-  const key = name.toLowerCase(); if (Object.hasOwn(db.names, key)) throw new EcoError('name_taken', 'Dieser Name ist vergeben.', 409);
+// Legt ein neues Konto mit Startwerten an. pw ist ein fertiger Passwort-Hash-Datensatz (auth.js), email wird dort geprüft.
+export function createAccount(name, pw, email = null) {
+  const key = name.toLowerCase(); if (Object.hasOwn(db.names, key)) throw new EcoError('name_taken', 'Dieser Benutzername ist bereits vergeben.', 409);
   const id = 'a_' + crypto.randomBytes(8).toString('hex');
-  const acct = { id, name, pw: hashPw(password), created: now(), coins: STARTER_COINS, xp: 0, level: 1, inv: [...DEFAULT_OWNED], equip: { ...DEFAULT_EQUIP },
-    bp: { season: BP_SEASON.id, xp: 0, premium: false, free: [], prem: [] }, tokens: {}, stats: { kills: 0, heads: 0, wins: 0, rounds: 0, marks: 0, rf: 0 },
+  const acct = { id, name, email, emailVerified: false, avatar: DEFAULT_AVATAR, pw, created: now(), lastLogin: null, coins: STARTER_COINS, xp: 0, level: 1, inv: [...DEFAULT_OWNED], equip: { ...DEFAULT_EQUIP },
+    bp: { season: BP_SEASON.id, xp: 0, premium: false, free: [], prem: [] }, tokens: {}, stats: { kills: 0, heads: 0, wins: 0, rounds: 0, marks: 0, rf: 0, mp: 0, mw: 0, ml: 0 },
     mis: { day: '', list: [] }, chal: {}, rids: {}, log: [] };
   db.accounts[id] = acct; db.names[key] = id; log(acct, 'start', STARTER_COINS); save();
-  return newSession(acct);
+  return acct;
 }
-export function login(name, password) {
-  const nk = cleanName(name).toLowerCase(), id = Object.hasOwn(db.names, nk) ? db.names[nk] : null, acct = id && db.accounts[id];
-  // gleiche Rechenzeit bei unbekanntem Namen (kein Konto-Orakel)
-  if (!acct) { crypto.scryptSync(String(password || ''), 'x'.repeat(32), 64); throw new EcoError('bad_login', 'Name oder Passwort falsch.', 401); }
-  if (!checkPw(String(password || ''), acct.pw)) throw new EcoError('bad_login', 'Name oder Passwort falsch.', 401);
-  return newSession(acct);
+export function setAvatar(a, id) {
+  if (!AVATARS.includes(id)) throw new EcoError('bad_avatar', 'Unbekanntes Profilbild.'); a.avatar = id; save(); return { avatar: id };
 }
-function newSession(acct) {
-  const token = crypto.randomBytes(32).toString('hex'); db.sessions[sha(token)] = { acct: acct.id, exp: now() + SESSION_MS };
-  for (const [k, s] of Object.entries(db.sessions)) if (s.exp < now()) delete db.sessions[k];
-  save(); return { token, profile: profile(acct) };
-}
-export function logout(token) { delete db.sessions[sha(token || '')]; save(); }
-export function authToken(token) {
-  if (!token || typeof token !== 'string' || token.length > 200) return null;
-  const s = db.sessions[sha(token)]; if (!s || s.exp < now()) return null; return db.accounts[s.acct] || null;
-}
+export const accountById = id => (Object.hasOwn(db.accounts, id) ? db.accounts[id] : null);
 
 // ---------------------------------------------------------------- Hilfen
 function log(a, what, delta, extra) { a.log.push({ t: now(), what, d: delta, ...(extra ? { x: extra } : {}) }); if (a.log.length > 60) a.log.shift(); }
@@ -183,10 +167,17 @@ export function awardRound(acctId, key, info) {
   return { coins, xp, levelUps: lv.levelUps, total: a.coins, level: a.level };
 }
 
+// Matchergebnis (Sieg/Niederlage) – nur vom Spielserver beim regulären Matchende, pro Konto und Match einmalig
+export function recordMatch(acctId, key, info) {
+  const a = db.accounts[acctId]; if (!a || db.awards[key]) return null;
+  db.awards[key] = now(); a.stats.mp++; if (info.won) a.stats.mw++; else a.stats.ml++; save(); return { mw: a.stats.mw, ml: a.stats.ml };
+}
+
 // ---------------------------------------------------------------- Profil-Ansicht für den Client
+const maskEmail = e => { if (!e) return null; const [l, d] = e.split('@'); return (l.length <= 2 ? l[0] : l.slice(0, 2)) + '***@' + d; };
 export function profile(a) {
   ensureMissions(a);
-  return { id: a.id, name: a.name, level: a.level, xp: a.xp, xpNext: a.level >= LEVEL_MAX ? 0 : levelXp(a.level), coins: a.coins, inv: a.inv, equip: a.equip, tokens: a.tokens,
+  return { id: a.id, name: a.name, avatar: a.avatar || DEFAULT_AVATAR, email: maskEmail(a.email), emailVerified: !!a.emailVerified, created: a.created, level: a.level, xp: a.xp, xpNext: a.level >= LEVEL_MAX ? 0 : levelXp(a.level), coins: a.coins, inv: a.inv, equip: a.equip, tokens: a.tokens,
     bp: { season: BP_SEASON.id, xp: a.bp.xp, tier: bpTier(a), premium: a.bp.premium, free: a.bp.free, prem: a.bp.prem },
     missions: a.mis.list.map(m => { const d = MISSION_POOL.find(x => x.id === m.id); return { id: m.id, desc: d.desc, goal: d.goal, prog: m.prog, coins: d.coins, xp: d.xp, claimed: m.claimed }; }),
     challenges: CHALLENGES.map(c => ({ id: c.id, desc: c.desc, goal: c.goal, prog: Math.min(c.goal, a.stats[c.stat] || 0), coins: c.coins, xp: c.xp, claimed: !!a.chal[c.id] })),

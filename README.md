@@ -69,7 +69,7 @@ Vercel kann keine dauerhaften WebSocket-Server hosten. `vercel.json` baut deshal
 
 ## Konto, Shop, Battle Pass
 
-Mit `npm start` läuft ein Konto-System (Registrierung/Login im Spiel). Der Server speichert Coins, Level, Inventar, Ausrüstung, Missionen und Battle Pass dauerhaft in `data/db.json` (atomar geschrieben, nicht per HTTP erreichbar, per `FP_DB` verlegbar). Alles Maßgebliche passiert serverseitig: Preise, Quoten, Belohnungen. Der Client kann nur Anfragen stellen.
+Mit `npm start` läuft ein Konto-System (Registrierung/Login im Spiel, Abschnitt „Benutzerkonten“ unten). Der Server speichert Coins, Level, Inventar, Ausrüstung, Missionen und Battle Pass dauerhaft in `data/db.json` (atomar geschrieben, nicht per HTTP erreichbar, per `FP_DB` verlegbar). Alles Maßgebliche passiert serverseitig: Preise, Quoten, Belohnungen. Der Client kann nur Anfragen stellen.
 
 - **Coins/XP:** nach jeder Runde aus dem autoritativen Rundenergebnis (Sieg 100, Niederlage 50 Coins; XP pro Runde/Abschuss), nur für Spieler, die mitgespielt haben; je Konto+Runde einmal, max. 12 belohnte Runden pro Match. Dazu tägliche Missionen, Herausforderungen und Levelaufstiege.
 - **Shop/Packs/Inventar:** `shared/shop.js` ist der Katalog (Skins, Outfits, Anhänger, Emotes, Packs mit offenen Wahrscheinlichkeiten). Jede Kauf-/Pack-Anfrage trägt eine ID (Doppelklick/Wiederholung bucht nie doppelt), Besitz wird serverseitig geprüft; Duplikate aus Packs werden zu Coins.
@@ -84,5 +84,35 @@ PUBLIC_URL=https://dein-spiel.de     # für die Rückkehr-URL nach der Zahlung
 ```
 
 Im Stripe-Dashboard einen Webhook auf `https://dein-spiel.de/api/pay/webhook` für `checkout.session.completed` einrichten. Auf statischem Hosting (z. B. Vercel) gibt es keine Konten/Shop – dort läuft nur Solo gegen Bots.
+
+## Benutzerkonten (Registrierung, Anmeldung, Sicherheit)
+
+Alles läuft serverseitig in `server/auth.js` (Logik), `server/api.js` (HTTP-Routen), `server/mail.js` (E-Mails) und `server/db.js` (Speicher). Nach dem Login landet man im Hauptmenü mit 3D-Lobby; dort hängen Coins, Shop, Inventar, Skins, Battle Pass, Missionen und Profil am selben Konto.
+
+- **Registrierung:** Benutzername, E-Mail, Passwort, Passwort bestätigen. Live-Prüfung des Benutzernamens (`GET /api/check-name`), E-Mail-Format, Passwort-Richtlinie (mind. 8 Zeichen, keine Allerwelts-Passwörter, nicht Benutzername/E-Mail enthalten). Ist die E-Mail schon registriert, sieht der Anfragende dieselbe Antwort wie bei Erfolg; nur der Besitzer der Adresse erhält einen Hinweis (kein Konten-Orakel).
+- **E-Mail-Bestätigung:** Link `/?verify=TOKEN` (48 h, einmal verwendbar). Mit echtem Mailversand ist die Bestätigung vor dem ersten Login Pflicht.
+- **Anmeldung:** E-Mail + Passwort, „Eingeloggt bleiben“ (30 Tage gleitend, sonst Sitzungs-Cookie mit 12 h Inaktivität, absolut max. 90 Tage), „Passwort vergessen“ (`/?reset=TOKEN`, 1 h, einmal verwendbar, beendet alle Sitzungen), Passwort ändern, Geräteliste, einzelne/alle Sitzungen beenden. Altkonten ohne E-Mail melden sich mit dem Benutzernamen an und können im Profil eine E-Mail hinterlegen; ihr Passwort-Hash wird beim nächsten Login automatisch auf die neuen Parameter angehoben.
+- **Profil:** Profilbild (12 Vektor-Avatare), Level/XP, Coins, Matches gewonnen/verloren und Siegquote (nur reguläre Matchenden, nur wer mindestens 2 Runden aktiv mitgespielt hat), Runden, Abschüsse, ausgerüstete Skins, Inventar, Battle-Pass-Stufe.
+- **Passwörter:** scrypt (N=32768, r=8, p=1, 16-Byte-Salt, Parameter im Datensatz), asynchron im Thread-Pool, damit der Spielserver nicht blockiert. Nie im Klartext gespeichert oder geloggt.
+- **Sitzungen:** Zufalls-Token nur als `HttpOnly; SameSite=Strict`-Cookie (mit `Secure`/`__Host-`-Präfix über HTTPS); in der Datenbank liegt nur der SHA-256-Hash. Es gibt kein Token in `localStorage`/JavaScript. Das Spiel-WebSocket meldet sich mit einem 30-Sekunden-Einmal-Ticket an (`POST /api/ws-ticket`); beim Abmelden/Passwortwechsel werden offene Verbindungen sofort abgemeldet. WebSocket-Verbindungen fremder Origins werden abgelehnt.
+- **Schutz vor Angriffen:** pro Kennung (auch für unbekannte E-Mails, identisch) Sperre nach 5 Fehlversuchen mit wachsender Wartezeit (5 min bis 1 h) – das kann theoretisch einen Nutzer aussperren, der gezielt angegriffen wird, ist aber der übliche Kompromiss; zusätzlich IP-Limits (Login, Registrierung, Mails, Namensprüfung), gleiche Rechenzeit für unbekannte Konten, CSRF-Schutz (Header `X-FP` + Origin-Prüfung bei jedem schreibenden Aufruf), Sicherheits-Header, Konto-ID kommt nie vom Client (jede Route arbeitet auf dem Konto der Sitzung).
+- **Datenbank:** `data/db.json` – JSON-Datei, atomar geschrieben (tmp+fsync+rename), Rechte `0600`, rollierendes Backup `db.json.bak`, wird bei beschädigter Hauptdatei daraus wiederhergestellt (ohne Backup startet der Server absichtlich nicht, statt Konten zu überschreiben). Das ist **keine SQL-Datenbank** und reicht für einen Server-Prozess; für mehrere Instanzen oder große Spielerzahlen sollte der Speicher durch PostgreSQL/SQLite ersetzt werden.
+
+Betrieb (Umgebungsvariablen):
+
+```bash
+SMTP_URL=smtps://user:pass@smtp.example.com   # Mailversand (nodemailer). Ohne: Mails werden NICHT versendet, nur in data/outbox.log geschrieben
+MAIL_FROM="FRACTURE POINT <no-reply@dein-spiel.de>"
+FP_BASE_URL=https://dein-spiel.de             # Pflicht mit SMTP: Basis für Links in Mails (nie aus dem Host-Header gebaut)
+FP_TRUST_PROXY=1                              # hinter Reverse-Proxy: echte Client-IP aus X-Forwarded-For (sonst teilen sich alle die Proxy-IP)
+FP_COOKIE_SECURE=1                            # Secure-Cookie erzwingen (bei HTTPS-Terminierung im Proxy ohne X-Forwarded-Proto)
+FP_REQUIRE_VERIFIED=0|1                       # Bestätigung vor Login erzwingen (Standard: an, sobald SMTP_URL gesetzt ist)
+FP_ALLOWED_ORIGINS=https://andere-domain.de   # weitere erlaubte WebSocket-Origins (kommagetrennt)
+FP_DB=/pfad/db.json   FP_OUTBOX=/pfad/outbox.log
+```
+
+Ohne `SMTP_URL` ist das Konto-System ein Entwicklungsmodus: Registrierung und Login funktionieren, aber Bestätigungs- und Reset-Links stehen nur in `data/outbox.log` auf dem Server (die Oberfläche weist darauf hin). Für Passwort-Reset in einem echten Betrieb ist ein Mailserver nötig. Nicht enthalten: Konto löschen, E-Mail-Adresse ändern (nur nachtragen), Zwei-Faktor-Anmeldung.
+
+Prüfskripte: `node tools/authcheck.js` (startet eigene Server-Prozesse; prüft Registrierung, Bestätigung, Cookies, CSRF, Sperre, Reset, Sitzungen, Konto-Trennung, WebSocket-Ticket, Migration von Altkonten), `node tools/economycheck.js`, `BASE=localhost:3000 node tools/awardcheck.js` (Ende-zu-Ende gegen laufenden Server mit `FP_DEBUG=1`), `tools/authui.mjs` (Browser-Test der Oberfläche).
 
 Prüfskripte: `node tools/economycheck.js` (Logik), `BASE=localhost:3000 node tools/awardcheck.js` (Ende-zu-Ende gegen laufenden Server mit `FP_DEBUG=1`).

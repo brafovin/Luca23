@@ -135,3 +135,7 @@ export const CHALLENGES = [
 export const ROUND_COINS = { win: 100, loss: 50 };
 export const ROUND_XP = { win: 220, loss: 120, kill: 15 };
 export const MAX_ROUND_AWARDS_PER_MATCH = 12;
+
+// Profilbilder (werden im Client als Vektorgrafik gezeichnet; gespeichert wird nur die ID)
+export const AVATARS = Array.from({ length: 12 }, (_, i) => 'a' + (i + 1));
+export const DEFAULT_AVATAR = 'a1';

@@ -33,7 +33,7 @@ const net = {
     return new Promise((res, rej) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'; const ws = new WebSocket(`${proto}://${location.host}`); this.ws = ws;
       let opened = false;
-      ws.onopen = () => { opened = true; if (api.token) ws.send(JSON.stringify({ t: 'auth', token: api.token })); res(); };
+      ws.onopen = async () => { opened = true; await bindAccount(ws); res(); };
       ws.onerror = () => { if (!opened) goLocal().then(res, rej); };
       ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (opened) onclose(); };
     });
@@ -58,7 +58,7 @@ function handle(m) {
   switch (m.t) {
     case 'welcome': game.me.id = m.id; inRoom = true; break;
     case 'error': showMenu(m.msg); break;
-    case 'authed': if (!m.ok && api.token) { api.refresh(); } break;
+    case 'authed': if (!m.ok && api.profile) { api.refresh(); } break;   // Server hat die Sitzung beendet → Profilstatus neu prüfen
     case 'award': onAward(m); break;
     case 'room': {
       room = m; game.roster = new Map(m.players.map(p => [p.id, p]));
@@ -143,7 +143,23 @@ requestAnimationFrame(loop);
 // ---------------------------------------------------------------- Menü / Konto
 const menu = new Menu(ui, { settings, save, maps: mapList(), net: (t, d) => ui.cb.net(t, d), settingsPanel: () => ui.settingsPanel(settings, true), loginScreen: () => openLogin(), onLogout: () => { sessionStorage.removeItem('fp_guest'); openLogin(); } });
 function showMenu(err) { if (inMatch) return; menu.show(err); }
-function openLogin() { menu.hide(); loginScreen(ui, { onDone: () => { net.ws && net.ws.readyState === 1 && api.token && net.send({ t: 'auth', token: api.token }); showMenu(); }, onGuest: () => { sessionStorage.setItem('fp_guest', '1'); showMenu(); } }); }
+// Spiel-Verbindung mit dem Konto verknüpfen: Einmal-Ticket vom Server (die Sitzung selbst liegt im HttpOnly-Cookie)
+async function bindAccount(ws = net.ws) {
+  if (!api.profile || !ws || ws.readyState !== 1 || net.local) return;
+  try { ws.send(JSON.stringify({ t: 'auth', ticket: await api.wsTicket() })); } catch (e) { console.warn('Konto-Anbindung der Verbindung fehlgeschlagen', e.message); }
+}
+function openLogin(initial) {
+  menu.hide(); if (menu.lobby) menu.lobby.show(true);
+  loginScreen(ui, { initial, onDone: async () => { await bindAccount(); showMenu(); }, onGuest: () => { sessionStorage.setItem('fp_guest', '1'); showMenu(); } });
+}
+// Links aus E-Mails: /?verify=TOKEN (E-Mail bestätigen) und /?reset=TOKEN (Passwort zurücksetzen). Der Token wird sofort aus der Adresszeile entfernt.
+async function handleMailLinks() {
+  const q = new URLSearchParams(location.search), v = q.get('verify'), r = q.get('reset'); if (!v && !r) return null;
+  history.replaceState({}, '', location.pathname);
+  if (r) return { view: 'reset', token: r };
+  try { const j = await api.verifyEmail(v); await api.refresh(); return { notice: { kind: 'good', msg: `E-Mail-Adresse bestätigt, willkommen ${j.name}! Du kannst dich jetzt anmelden.` } }; }
+  catch (e) { return { notice: { kind: 'bad', msg: e.message } }; }
+}
 function onAward(m) {
   api.refresh();
   let h = `<b>Runde ${m.won ? 'gewonnen' : 'beendet'}</b> · +${m.coins} Coins · +${m.xp} XP`; for (const l of m.levelUps || []) h += `<br>LEVEL ${l.level}! +${l.coins} Coins`;
@@ -151,8 +167,11 @@ function onAward(m) {
 }
 (async () => {
   await api.detect(); if (api.available) await api.restore();
+  const link = api.available ? await handleMailLinks() : null;
   try { const { Lobby3D } = await import('./lobby3d.js'); const l = new Lobby3D(document.body); l.setQuality && l.setQuality(settings.quality); menu.setLobby(l); window.__lobby = l; } catch (e) { console.warn('3D-Lobby nicht verfügbar', e); }
-  if (api.available && !api.profile && !sessionStorage.getItem('fp_guest')) openLogin(); else showMenu();
+  if (link && link.view === 'reset') openLogin(link);
+  else if (api.available && !api.profile && (link || !sessionStorage.getItem('fp_guest'))) openLogin(link || undefined);
+  else { showMenu(); if (link && link.notice) menu.toast(esc(link.notice.msg), link.notice.kind); }
   menu.handlePayReturn();
 })();
 // Debug-Hook für Tests
