@@ -259,7 +259,7 @@ export class Gfx {
       const h = 6 + rnd() * 6, rr = 1.3 + rnd() * 0.9;
       const tr = new THREE.CylinderGeometry(0.2, 0.34, h * 0.55, 7); tr.translate(x, h * 0.27, z); mer.addGeo(tr, pbr('bark'), 400, false);
       for (let k = 0; k < 6; k++) {
-        const r = rr * (0.55 + rnd() * 0.5); let l = mergeVertices(new THREE.IcosahedronGeometry(r, 1)); l.deleteAttribute('normal'); l.deleteAttribute('uv');
+        const r = rr * (0.55 + rnd() * 0.5); let l = mergeVertices(new THREE.IcosahedronGeometry(r, 2)); l.deleteAttribute('normal'); l.deleteAttribute('uv');
         const pa = l.attributes.position; for (let v = 0; v < pa.count; v++) { const f = 0.78 + rnd() * 0.44; pa.setXYZ(v, pa.getX(v) * f, pa.getY(v) * f * 0.85, pa.getZ(v) * f); }
         l.computeVertexNormals(); const a2 = rnd() * 6.28, rd = rnd() * rr * 0.9; l.translate(x + Math.cos(a2) * rd, h * 0.62 + rnd() * rr * 1.6, z + Math.sin(a2) * rd); mer.addGeo(l, pbr('foliage'), 400, false);
       }
@@ -454,7 +454,7 @@ export class Gfx {
     if (this.frame % 4 === 0) for (const m of this.propMeshes) { const c = m.geometry.boundingSphere; const dx = c.center.x - cp.x, dz = c.center.z - cp.z, r = m.userData.far * this.farScale + c.radius; m.visible = dx * dx + dz * dz < r * r; }
     this.updateParticles(dt);
     if (this.boomLight) { const b = this.boomLight; b.t -= dt; if (!this.bl) { this.bl = new THREE.PointLight(0xffa040, 0, 25, 2); this.scene.add(this.bl); } this.bl.position.set(b.x, b.y + 0.5, b.z); this.bl.color.set(b.color); this.bl.intensity = Math.max(0, b.t / 0.25) * b.i; if (b.t <= 0) this.boomLight = null; }
-    if (this.usePost && this.post.composer) { this.post.setVm(!!this.vmVisible); this.post.render(dt); return; }
+    if (this.usePost && this.post.composer) { this.post.setVm(!!this.vmVisible); this.post.update(this, dt); this.post.render(dt); return; }
     this.renderer.clear(); this.renderer.render(this.scene, this.camera);
     if (this.vmVisible) { this.renderer.clearDepth(); this.renderer.render(this.vmScene, this.vmCamera); }
   }

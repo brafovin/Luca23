@@ -35,7 +35,7 @@ export function mat(name) {
     cyan: () => std({ color: 0x30d0ff, emissive: 0x20c0ff, emissiveIntensity: 2, roughness: 0.5 }),
     dot: () => new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false }),
     lens: () => std({ color: 0x080f16, roughness: 0.04, metalness: 0.7 }),
-    glass: () => new THREE.MeshPhysicalMaterial({ color: 0x7fb4d0, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.22, envMapIntensity: 3, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+    glass: () => new THREE.MeshPhysicalMaterial({ color: 0xcfe0ea, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.12, envMapIntensity: 3, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
     coat: () => std({ color: 0x3a1a60, roughness: 0.03, metalness: 0.9, envMapIntensity: 3 }),
     fiber: () => std({ color: 0xff7a20, emissive: 0xff5a10, emissiveIntensity: 1.5, roughness: 0.4 }),
   };
