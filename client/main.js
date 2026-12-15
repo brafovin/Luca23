@@ -1,4 +1,5 @@
 // FRACTURE POINT – Einstiegspunkt
+import { createLocalSocket } from './localnet.js';
 import { Gfx } from './gfx.js';
 import { Audio } from './audio.js';
 import { HUD, esc } from './hud.js';
@@ -20,20 +21,27 @@ const hud = new HUD(root);
 // ---------------------------------------------------------------- Netzwerk
 const net = {
   ws: null, q: [],
+  local: false,
   connect() {
+    const onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; ui.menu(settings, mapList(), 'Verbindung getrennt'); } };
+    const goLocal = async () => { this.local = true; this.ws = await createLocalSocket(e => handle(JSON.parse(e.data)), onclose); };
+    if (this.forceLocal) return goLocal();
     return new Promise((res, rej) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'; const ws = new WebSocket(`${proto}://${location.host}`); this.ws = ws;
-      ws.onopen = () => res(); ws.onerror = () => rej(new Error('Verbindung fehlgeschlagen'));
-      ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; ui.menu(settings, mapList(), 'Verbindung getrennt'); } };
+      let opened = false;
+      ws.onopen = () => { opened = true; res(); };
+      ws.onerror = () => { if (!opened) goLocal().then(res, rej); };
+      ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (opened) onclose(); };
     });
   },
+  forceLocal: /[?&]local\b/.test(location.search) || /\.vercel\.app$|\.github\.io$/.test(location.hostname),
   send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
 };
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
 
 const ui = new UI(root, {
   save, apply: () => { gfx.applySettings(); audio.setVolume(settings.volume); },
-  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); net.send({ t, ...data }); } catch (e) { ui.menu(settings, mapList(), e.message); } },
+  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { ui.menu(settings, mapList(), e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
 window.__game = game; window.__gfx = gfx;

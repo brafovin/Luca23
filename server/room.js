@@ -84,7 +84,7 @@ export class Room {
       case 'start': if (this.state === 'lobby' && p.id === this.host) this.startMatch(); break;
       case 'pick': this.pickOp(p, m.op); break;
       case 'ready': if (this.phase === 'pick') { p.ready = true; if (this.humans().every(h => h.ready)) this.phaseT = Math.min(this.phaseT, 0.3); } break;
-      case 'dbg': if (process.env.FP_DEBUG) { if (m.pos) { p.ms.x = m.pos[0]; p.ms.y = m.pos[1]; p.ms.z = m.pos[2]; } if (m.phase) { this.phaseT = 0.01; } if (m.hp) p.hp = m.hp; } break;
+      case 'dbg': if (typeof process !== 'undefined' && process.env && process.env.FP_DEBUG) { if (m.pos) { p.ms.x = m.pos[0]; p.ms.y = m.pos[1]; p.ms.z = m.pos[2]; } if (m.phase) { this.phaseT = 0.01; } if (m.hp) p.hp = m.hp; } break;
       case 'chat': { const text = String(m.text || '').slice(0, 120); if (!text) break; if (this.state === 'match' && m.team) this.broadcast({ t: 'chat', from: p.name, text, team: true, side: p.side }, q => q.side === p.side); else this.broadcast({ t: 'chat', from: p.name, text }); break; }
       case 'lobby': if (this.state === 'match' && p.id === this.host && m.back) { this.endMatch(true); } break;
     }

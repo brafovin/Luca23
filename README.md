@@ -57,3 +57,7 @@ Jede Map hat drei Zielbereiche, mehrere Eingänge und vier Überwachungskameras.
 - `shared/` – Daten, Welt (AABB-Raster, Zerstörung), Bewegung, Maps, Navigation (wird von Client und Server genutzt)
 - `client/` – Rendering (prozedurale Texturen, Schatten, Partikel), Viewmodel mit IK-Armen, HUD, Audio (WebAudio)
 - `tools/mapcheck.js` prüft die Maps auf Erreichbarkeit; `tools/selftest.js` ist ein Headless-Test.
+
+## Hosting (Vercel / statisch)
+
+Vercel kann keine dauerhaften WebSocket-Server hosten. `vercel.json` baut deshalb per `scripts/build-static.mjs` ein statisches `public/`-Verzeichnis. Dort läuft die Server-Logik direkt im Browser (**nur Solo gegen Bots**). Für Mehrspieler muss `npm start` auf einem Host mit dauerhaftem Prozess laufen (z. B. eigener Server, Render, Fly.io). Mit `?local` in der URL erzwingt man den lokalen Modus auch lokal.

@@ -1,0 +1,36 @@
+import { Room } from './room.js';
+
+const rooms = new Map();
+const code = () => { let c; do { c = Math.random().toString(36).slice(2, 6).toUpperCase(); } while (rooms.has(c)); return c; };
+const mkRoom = () => { const r = new Room(code(), rm => rooms.delete(rm.code)); rooms.set(r.code, r); return r; };
+
+export function handleConnection(ws) {
+  ws.name = 'Spieler'; ws.room = null; ws.pid = 0;
+  ws.on('message', raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m.t !== 'string') return;
+    if (m.t === 'hello') { ws.name = String(m.name || 'Spieler').slice(0, 16); return; }
+    if (m.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', c: m.c })); return; }
+    if (['create', 'join', 'quick', 'solo'].includes(m.t)) {
+      if (ws.room) leave(ws);
+      if (m.name) ws.name = String(m.name).slice(0, 16);
+      let room = null;
+      if (m.t === 'join') { room = rooms.get(String(m.code || '').toUpperCase()); if (!room) return ws.send(JSON.stringify({ t: 'error', msg: 'Raum nicht gefunden' })); }
+      else if (m.t === 'quick') { room = [...rooms.values()].find(r => !r.solo && r.state === 'lobby' && r.humans().length < 10) || [...rooms.values()].find(r => !r.solo && r.state === 'match' && r.players.size && [...r.players.values()].some(p => p.bot)) || mkRoom(); }
+      else { room = mkRoom(); if (m.t === 'solo') room.solo = true; }
+      if (m.map && ['villa', 'depot', 'lab'].includes(m.map) && room.state === 'lobby' && room.humans().length === 0) room.mapId = m.map;
+      const p = room.addHuman(ws, ws.name);
+      if (!p) return ws.send(JSON.stringify({ t: 'error', msg: 'Raum voll' }));
+      ws.room = room; ws.send(JSON.stringify({ t: 'welcome', id: p.id, code: room.code }));
+      room.sendRoom();
+      if (room.state === 'match') room.syncJoiner(p);
+      if (m.t === 'solo') { p.team = 0; room.startMatch(); }
+      return;
+    }
+    if (ws.room) { const p = ws.room.players.get(ws.pid); if (p) ws.room.onMessage(p, m); }
+  });
+  ws.on('close', () => leave(ws));
+  ws.on('error', () => {});
+}
+function leave(ws) { if (ws.room) { ws.room.removePlayer(ws.pid); ws.room = null; } }
+
