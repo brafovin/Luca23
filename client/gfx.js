@@ -9,6 +9,9 @@ import { FLOOR_H } from '../shared/world.js';
 
 const SPECIAL = new Set(['car', 'tree']);
 const NOPROP = new Set(['rail', 'wall', 'hedge']);
+// Sichtweite je Prop-Art (Meter): kleine Möbel müssen nicht über die ganze Karte gezeichnet werden – spart Millionen Dreiecke
+const PROP_FAR = { chair: 45, armchair: 45, bin: 45, plant: 45, bench: 45, bollard: 45, barrel: 45, crate: 45, pallet: 45, copier: 45, fridge: 45, planter: 45, bush: 45,
+  desk: 70, deskL: 70, table: 70, cabinet: 70, locker: 70, shelf: 70, sofa: 70, vending: 70, conftable: 70, counter: 70, reception: 70, serverrack: 70, server: 70, bed: 70 };
 
 
 // Sammelt statische Geometrie und fasst sie je Raumzelle und Material zu wenigen Meshes zusammen (Frustum-Culling + wenige Draw-Calls)
@@ -23,7 +26,7 @@ class Merger {
   }
   addGeo(geo, mat, far = 100, shadow = true) {
     const g = this._norm(geo); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3());
-    far = far <= 45 ? 45 : far <= 140 ? 100 : 220;
+    far = far <= 45 ? 45 : far <= 70 ? 70 : far <= 140 ? 100 : 220;
     const key = `${Math.floor(c.x / this.cell)}_${Math.floor(c.z / this.cell)}_${mat.uuid}_${far}_${shadow ? 1 : 0}`;
     let e = this.b.get(key); if (!e) this.b.set(key, e = { mat, far, shadow, geos: [] }); e.geos.push(g);
   }
@@ -48,7 +51,7 @@ export class Gfx {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.autoClear = false;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;   // Schattenkarte nur jedes 2. Bild neu zeichnen
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x9fb4c8, 60, 190);
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.05, 400);
     this.vmScene = new THREE.Scene(); this.vmCamera = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
@@ -63,7 +66,7 @@ export class Gfx {
     this.vmHemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.1); this.vmScene.add(this.vmHemi);
     this.vmSun = new THREE.DirectionalLight(0xffffff, 2.2); this.vmSun.position.set(1, 2, 1.5); this.vmScene.add(this.vmSun);
     this.vmScene.add(this.vmCamera);
-    this.lampPool = []; for (let i = 0; i < 10; i++) { const l = new THREE.PointLight(0xffe6c0, 0, 14, 1.6); this.scene.add(l); this.lampPool.push(l); }
+    this.lampPool = []; for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffe6c0, 0, 14, 1.6); this.scene.add(l); this.lampPool.push(l); }
     this.muzzleLight = new THREE.PointLight(0xffc070, 0, 9, 2); this.scene.add(this.muzzleLight);
     this.flash = new THREE.SpotLight(0xfff4e0, 0, 28, 0.5, 0.6, 1.2); this.flash.visible = false; this.camera.add(this.flash); this.camera.add(this.flash.target); this.flash.target.position.set(0, 0, -5);
     this.world = new THREE.Group(); this.scene.add(this.world);
@@ -95,7 +98,7 @@ export class Gfx {
   }
   // Adaptive Auflösung für stabile Bildrate
   _adapt(dt) {
-    if (dt > 1 / 38) { this._slow += dt; this._fast = 0; } else if (dt < 1 / 55) { this._fast += dt; this._slow = Math.max(0, this._slow - dt); } else { this._slow = 0; this._fast = 0; }
+    if (dt > 1 / 48) { this._slow += dt; this._fast = 0; } else if (dt < 1 / 55) { this._fast += dt; this._slow = Math.max(0, this._slow - dt); } else { this._slow = 0; this._fast = 0; }
     if (this._slow > 1.5 && this.dynScale <= 0.55 && this.farScale > 0.4) { this.farScale -= 0.1; this._slow = 0; }
     else if (this._slow > 1.5 && this.dynScale > 0.55) { this.dynScale = Math.max(0.55, this.dynScale - 0.1); this._slow = 0; this.resize(); }
     else if (this._fast > 6 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this._fast = 0; this.resize(); }
@@ -118,7 +121,7 @@ export class Gfx {
       if (b.mat === 'invis' || b.k === 'door' || b.k === 'glass') continue;
       if (b.k === 'prop' && b.decor && !NOPROP.has(b.decor) && this.buildProp) {
         const o3 = this._mkProp(b.decor, b.ow ?? (b.x1 - b.x0), b.y1 - b.y0, b.od ?? (b.z1 - b.z0), b);
-        if (o3) { o3.position.set((b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2); o3.rotation.y = (b.rot || 0) * Math.PI / 2; mer.addObject(o3, 90, true); continue; }
+        if (o3) { o3.position.set((b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2); o3.rotation.y = (b.rot || 0) * Math.PI / 2; mer.addObject(o3, PROP_FAR[b.decor] || 100, true); continue; }
       }
       if (b.k === 'prop' && SPECIAL.has(b.decor)) { this._special(b); continue; }
       let key = b.mat; if (b.slab && key === 'concrete') key = 'concrete';
@@ -256,7 +259,7 @@ export class Gfx {
       const h = 6 + rnd() * 6, rr = 1.3 + rnd() * 0.9;
       const tr = new THREE.CylinderGeometry(0.2, 0.34, h * 0.55, 7); tr.translate(x, h * 0.27, z); mer.addGeo(tr, pbr('bark'), 400, false);
       for (let k = 0; k < 6; k++) {
-        const r = rr * (0.55 + rnd() * 0.5); let l = mergeVertices(new THREE.IcosahedronGeometry(r, 2)); l.deleteAttribute('normal'); l.deleteAttribute('uv');
+        const r = rr * (0.55 + rnd() * 0.5); let l = mergeVertices(new THREE.IcosahedronGeometry(r, 1)); l.deleteAttribute('normal'); l.deleteAttribute('uv');
         const pa = l.attributes.position; for (let v = 0; v < pa.count; v++) { const f = 0.78 + rnd() * 0.44; pa.setXYZ(v, pa.getX(v) * f, pa.getY(v) * f * 0.85, pa.getZ(v) * f); }
         l.computeVertexNormals(); const a2 = rnd() * 6.28, rd = rnd() * rr * 0.9; l.translate(x + Math.cos(a2) * rd, h * 0.62 + rnd() * rr * 1.6, z + Math.sin(a2) * rd); mer.addGeo(l, pbr('foliage'), 400, false);
       }
@@ -444,7 +447,7 @@ export class Gfx {
   }
 
   render(dt) {
-    this.frame++; this._adapt(dt);
+    this.frame++; this._adapt(dt); this.renderer.shadowMap.needsUpdate = (this.frame & 1) === 0 || this._shadowDirty;
     const cp = this.camera.position;
     this.weather.update(dt, cp, this.W);
     this._followSun(cp);

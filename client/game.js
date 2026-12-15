@@ -9,6 +9,8 @@ import { esc } from './hud.js';
 
 const SIDE_COL = ['#38a8ff', '#ff7a30'];
 const lerpAng = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
+// Optik-Zoom beim Zielen (ov: Zielfernrohr mit Absehen-Overlay)
+const SCOPES = { longview: { z: 3.5, ov: 1 }, sage_m: { z: 2.5, ov: 1 }, volt_c: { z: 1.8 }, maul: { z: 1.8 } };
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export class Game {
@@ -85,6 +87,16 @@ export class Game {
     addEventListener('wheel', e => { if (this.active && this.snap && this.snap.me.dev === 'cam') this.actQ.push(e.deltaY > 0 ? 'camn' : 'camp'); });
     addEventListener('blur', () => { this.keys = {}; this.mouse.l = this.mouse.r = false; });
     this.hud.chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') this._chatSend(); if (e.code === 'Escape') this._chatClose(); });
+  }
+  _scopeOverlay(on) {
+    let e = this._scopeEl;
+    if (!e) {
+      e = this._scopeEl = document.createElement('div');
+      e.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;display:none;background:radial-gradient(circle at center,transparent 0,transparent 31vmin,rgba(0,0,0,.55) 33vmin,#000 36vmin)';
+      e.innerHTML = '<div style="position:absolute;left:50%;top:50%;width:62vmin;height:1px;margin-left:-31vmin;background:rgba(0,0,0,.85)"></div><div style="position:absolute;left:50%;top:50%;height:62vmin;width:1px;margin-top:-31vmin;background:rgba(0,0,0,.85)"></div><div style="position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:rgba(255,40,30,.9)"></div>';
+      document.body.appendChild(e);
+    }
+    if (this._scopeOn !== on) { this._scopeOn = on; e.style.display = on ? 'block' : 'none'; }
   }
   _gThrow(g) { if (!g || g[1] <= 0) return null; return ['flash', 'smoke', 'emp', 'blast', 'impact', 'sonar'].includes(g[0]) ? g[0] : g[0] === 'stim' ? null : null; }
   _chatOpenBox() { this.chatOpen = true; this.hud.chatIn.classList.remove('hidden'); this.hud.chatIn.value = ''; document.exitPointerLock(); setTimeout(() => this.hud.chatIn.focus(), 0); }
@@ -234,7 +246,7 @@ export class Game {
 
   _input(dt, now, me) {
     // Maus → Blick
-    const sens = this.settings.sens * 0.0022 * (this.snap && this.snap.me.dev ? 0.7 : 1) * (this.adsK > 0.5 ? 0.7 : 1);
+    const sens = this.settings.sens * 0.0022 * (this.snap && this.snap.me.dev ? 0.7 : 1) * (this.adsK > 0.5 ? 0.7 / Math.sqrt(this.scopeZoom || 1) : 1);
     const locked = !!document.pointerLockElement && !this.chatOpen && this.phase !== 'pick';
     const dx = locked ? this.mouse.dx : 0, dy = locked ? this.mouse.dy : 0; const mdx = this.mouse.dx, mdy = this.mouse.dy; this.mouse.dx = this.mouse.dy = 0;
     this.yaw -= dx * sens; this.pitch = clamp(this.pitch - dy * sens * (this.settings.invert ? -1 : 1), -1.5, 1.5);
@@ -317,7 +329,7 @@ export class Game {
 
   _camera(dt, now, me) {
     const cam = this.camera, G = this.gfx; const fovBase = this.settings.fov;
-    let pos = V3(), yaw = this.yaw, pitch = this.pitch, roll = 0, fov = fovBase; this.vm.setVisible(false); G.flash.visible = false; this.specName = null;
+    let pos = V3(), yaw = this.yaw, pitch = this.pitch, roll = 0, fov = fovBase; this.vm.setVisible(false); G.flash.visible = false; this.specName = null; this._ovWant = false; this.scopeZoom = 1;
     this.err.multiplyScalar(Math.max(0, 1 - dt * 12));
     if (me && me.alive && me.dev === 'drone' && me.dr) {
       const dp = this.dp || me.dr; this.derr.multiplyScalar(Math.max(0, 1 - dt * 14));
@@ -338,7 +350,12 @@ export class Game {
       pos.set(bx + rx * off, by, bz + rz * off);
       roll = -this.lean * 0.14; this.adsK = this.adsK ?? 0;
       this.adsSmooth = (this.adsSmooth || 0) + ((this.mouse.r && document.pointerLockElement ? 1 : 0) - (this.adsSmooth || 0)) * Math.min(1, dt * 12);
-      fov = fovBase - this.adsSmooth * (fovBase * 0.3); this.vm.setVisible(true);
+      // Zielen: Optiken vergrößern wirklich (Zoom über Sichtfeld); Zielfernrohre blenden das Waffenmodell aus und zeigen ein Absehen
+      const sc = SCOPES[this.currentWeaponId()], k = this.adsSmooth;
+      this.scopeZoom = sc ? 1 + (sc.z - 1) * k : 1;
+      if (sc) fov = 2 * Math.atan(Math.tan(fovBase * Math.PI / 360) / this.scopeZoom) * 180 / Math.PI; else fov = fovBase - k * (fovBase * 0.3);
+      const ov = !!(sc && sc.ov && k > 0.9);
+      this._ovWant = ov; this.vm.setVisible(!ov);
       { const wid0 = this.currentWeaponId(); if (wid0) { this.vm.setOp(this.opId, this.side); this.vm.setWeapon(wid0); } else this.vm.setVisible(false); }
       if (G.flash) { G.flash.visible = !!this.flashlight; }
     } else {
@@ -352,6 +369,7 @@ export class Game {
     if (window.__fc) { const f = window.__fc; pos.set(f.x, f.y, f.z); yaw = f.yaw || 0; pitch = f.pitch || 0; roll = 0; }  // Entwickler-Freikamera
     cam.position.copy(pos); cam.rotation.set(pitch + Math.sin(tt * 2.1) * sh, yaw + Math.cos(tt * 1.7) * sh, roll, 'YXZ');
     if (me && me.dev === 'drone') cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    this._scopeOverlay(this._ovWant);
     cam.fov = fov; cam.updateProjectionMatrix(); this.curPitch = pitch;
     const fwd = V3(0, 0, -1).applyEuler(cam.rotation); this.audio.setListener(pos, fwd);
     // Viewmodel

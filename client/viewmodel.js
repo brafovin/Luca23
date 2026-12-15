@@ -37,6 +37,8 @@ export class ViewModel {
     const mz = this.weapon.getObjectByName('muzzle'); if (!this.muzzleMesh) { this.muzzleMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: this._flashTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); }
     mz.add(this.muzzleMesh); this.muzzleMesh.visible = false; this.muzzleMesh.rotation.set(0, 0, 0); this.muzzleMesh.position.z = -0.03;
     this.swapT = 0.01; this.p.swap = 0;
+    // Linsen/Gläser der Optik: beim Zielen fast unsichtbar, sonst verschleiert die getönte Scheibe die Sicht
+    this._glass = []; this.weapon.traverse(o => { if (o.isMesh && o.material && o.material.transparent && o.material.opacity < 0.5 && !this._glass.some(g => g.m === o.material)) this._glass.push({ m: o.material, o: o.material.opacity }); });
   }
   _flashTex() {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.2, 'rgba(255,200,90,0.9)'); g.addColorStop(1, 'rgba(255,120,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
@@ -54,6 +56,7 @@ export class ViewModel {
     const lp = (a, b, k) => a + (b - a) * Math.min(1, k * dt);
     P.wall = lp(P.wall, THREE.MathUtils.clamp(this.wallPush || 0, 0, 1), 11); const wall = smooth(P.wall);
     P.ads = lp(P.ads, s.ads && !s.sprint && s.rl <= 0 && wall < 0.4 ? 1 : 0, 14); P.sprint = lp(P.sprint, s.sprint ? 1 : 0, 9); P.crouch = lp(P.crouch, s.crouch ? 1 : 0, 8);
+    for (const g of this._glass || []) g.m.opacity = g.o * (1 - P.ads * 0.96);
     P.kick = lp(P.kick, 0, 16); P.kickR = lp(P.kickR, 0, 13);
     P.swayX = lp(P.swayX, 0, 8) - s.mx * 0.00045; P.swayY = lp(P.swayY, 0, 8) - s.my * 0.00045; P.swayX = THREE.MathUtils.clamp(P.swayX, -0.06, 0.06); P.swayY = THREE.MathUtils.clamp(P.swayY, -0.05, 0.05);
     const moving = Math.min(1, s.speed / 4.5) * (s.ground ? 1 : 0.1); P.bob += dt * (s.sprint ? 12 : 8.5) * moving; const bobA = (s.sprint ? 0.012 : 0.006) * moving * (1 - P.ads * 0.8);
