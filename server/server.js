@@ -12,11 +12,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/') url = '/client/index.html';
+  if (url === '/' || url === '/index.html' || url === '/index.htm') url = '/client/index.html';
+  else if (!/^\/(client|shared|three)\//.test(url) && fs.existsSync(path.join(ROOT, 'client', url))) url = '/client' + url;
   let file;
   if (url.startsWith('/three/')) file = path.join(ROOT, 'node_modules/three', url.slice(7));
   else if (url.startsWith('/client/') || url.startsWith('/shared/')) file = path.join(ROOT, url);
-  else { res.writeHead(404); return res.end('404'); }
+  else { url = '/client/index.html'; file = path.join(ROOT, url); }
   file = path.normalize(file);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
