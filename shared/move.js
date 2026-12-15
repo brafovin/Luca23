@@ -87,3 +87,28 @@ export function stepFly(world, s, vx, vy, vz, dt, half = 0.18) {
   }
   if (s.y < half) s.y = half;
 }
+
+// ---------------------------------------------------------------- Drohne
+// Gemeinsame Flugphysik für Server (autoritativ) und Client (Vorhersage), damit die Steuerung ohne Verzögerung läuft.
+export const DRONE = { speed: 4.6, climb: 3, accel: 8, half: 0.2 };
+
+// Freie Startposition für eine Drohne suchen (nie in Möbeln/Wänden starten).
+export function findDroneSpot(world, x, y, z, half = DRONE.half) {
+  const free = (px, py, pz) => !world.queryAABB(px - half, py - half, pz - half, px + half, py + half, pz + half, () => true);
+  for (const dy of [1.0, 1.4, 0.6, 1.8]) for (let r = 0; r <= 2.4; r += 0.4) {
+    const n = r === 0 ? 1 : Math.ceil(r * 8);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, y + dy, pz)) return { x: px, y: y + dy, z: pz }; }
+  }
+  return { x, y: y + 1.0, z };
+}
+
+// d: {x,y,z,vx,vy,vz}; c: {yaw,f,r,b}; frozen: gestört/deaktiviert (keine Bewegung)
+export function stepDrone(world, d, c, dt, frozen) {
+  if (frozen) return;
+  const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+  const f = Math.max(-1, Math.min(1, c.f || 0)), r = Math.max(-1, Math.min(1, c.r || 0)), b = c.b | 0;
+  const tx = (-sin * f + cos * r) * DRONE.speed, tz = (-cos * f - sin * r) * DRONE.speed, ty = ((b & 1) ? DRONE.climb : 0) - ((b & 2) ? DRONE.climb : 0);
+  const k = Math.min(1, dt * DRONE.accel);
+  d.vx += (tx - d.vx) * k; d.vy += (ty - d.vy) * k; d.vz += (tz - d.vz) * k;
+  stepFly(world, d, d.vx, d.vy, d.vz, dt, DRONE.half);
+}

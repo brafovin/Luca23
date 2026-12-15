@@ -595,12 +595,15 @@ const VAN = { name: 'van', L: 5.0, H: 1.95, W: 2.0, color: 0xe6e6e2, noseX: 2.5,
   sideWin: [[[1.02, 1.2], [1.18, 1.75], [1.52, 1.75], [1.82, 1.2]]],
   screens: [[[1.55, 1.82], [1.92, 1.22], 1]], wheels: [-1.55, 1.6] };
 function car(w, h, d, o) {
-  const spec = o.mat === 'van' ? VAN : SEDAN, g = carBuild(spec.L, spec.H, spec.W, o, spec), along = o.along !== 'z';
-  const wrap = new THREE.Group(); wrap.add(g);
-  const L = along ? w : d, Wd = along ? d : w;
+  // Ausrichtung allein aus den Abmessungen (Länge = längere Box-Seite). Die Drehung steckt in einer inneren Gruppe,
+  // damit die spätere Karten-Rotation (root.rotation.y) sie nicht überschreibt – sonst passt Modell nicht zur Kollisionsbox.
+  const spec = o.mat === 'van' ? VAN : SEDAN, g = carBuild(spec.L, spec.H, spec.W, o, spec), alongX = w >= d;
+  const inner = new THREE.Group(); inner.add(g);
+  const L = alongX ? w : d, Wd = alongX ? d : w;
   g.scale.set(L / spec.L, h / spec.H, Wd / spec.W);
-  if (!along) wrap.rotation.y = Math.PI / 2;
-  return wrap;
+  if (!alongX) inner.rotation.y = Math.PI / 2;
+  const root = new THREE.Group(); root.add(inner);
+  return root;
 }
 
 // ------------------------------------------------------------------ Deko
@@ -791,7 +794,7 @@ function blinds(w, h, d, o) {
 }
 
 // ------------------------------------------------------------------ Registrierung
-const BUILD = { desk, deskL, conftable, reception, counter, table, chair, armchair, sofa, bed, shelf, cabinet, locker, serverrack, copier, vending, fridge, plant, bin, bench, crate, pallet, barrel, dumpster, planter, lampost, bollard, car, car2: car, van: car, tree, bush,
+const BUILD = { server: serverrack, desk, deskL, conftable, reception, counter, table, chair, armchair, sofa, bed, shelf, cabinet, locker, serverrack, copier, vending, fridge, plant, bin, bench, crate, pallet, barrel, dumpster, planter, lampost, bollard, car, car2: car, van: car, tree, bush,
   monitor, monitor2, laptop, keyboard, pc, phone, deskLamp, mug, papers, books, cable, whiteboard, picture, clock, sign: signP, vent, pipe, cabletray, fixture, tvscreen, projector, extinguisher, exitsign, rug, poster, blinds };
 const WIDE = new Set(['desk', 'deskL', 'conftable', 'reception', 'counter', 'table', 'sofa', 'shelf', 'cabinet', 'locker', 'bench', 'bed']);
 export const PROP_KINDS = Object.keys(BUILD);

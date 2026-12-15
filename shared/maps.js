@@ -75,7 +75,7 @@ export const MAPS = {
       floorD(b, 10, 11, 20, 20, FH, 'parquet'); floorD(b, 20, 0, 30, 10, FH, 'parquet'); floorD(b, 20, 10, 30, 20, FH, 'carpet');
       lamps(b, 0, [[5, 5], [5, 15], [15, 5.5], [15, 15.5], [25, 5], [25, 15]]); lamps(b, FH, [[5, 5], [5, 15], [12, 5], [15, 15.5], [25, 5], [25, 15]]);
       // ---- Möblierung EG
-      b.prop('counter', 5, 0, 0.7, 7, 0.95, 0.7, 'wood'); b.prop('counter', 9.3, 0, 4, 0.7, 0.95, 4.5, 'wood'); b.prop('table', 4.5, 0, 6, 2.2, 0.8, 1.2, 'wood');
+      b.prop('counter', 5, 0, 0.7, 7, 0.95, 0.7, 'wood'); b.prop('counter', 9.3, 0, 3.0, 0.7, 0.95, 2.5, 'wood'); b.prop('table', 4.5, 0, 6, 2.2, 0.8, 1.2, 'wood');
       b.prop('table', 5, 0, 15, 3.0, 0.8, 1.4, 'wood'); b.prop('shelf', 0.5, 0, 12.5, 0.6, 2.0, 2.5, 'wood');
       b.prop('sofa', 24, 0, 18.8, 3.2, 0.9, 1.0, 'fabric'); b.prop('table', 25, 0, 14.5, 1.6, 0.5, 1.0, 'wood'); b.prop('shelf', 29.5, 0, 12.5, 0.6, 2.0, 3.0, 'wood');
       crate(b, 22, 1.5, 1.2, 1.2); crate(b, 28.8, 8.6, 1.0, 1.0); b.prop('bench', 27, 0, 1, 2.5, 1.0, 0.8, 'metal');
@@ -140,16 +140,16 @@ export const MAPS = {
       floorD(b, 0, 0, 12, Z, FH, 'carpet'); floorD(b, 12, 0, X, 9.4, FH, 'concrete'); floorD(b, 24, 0, X, 9.4, FH, 'carpet');
       lamps(b, 0, [[6, 5], [6, 16], [18, 6], [18, 16], [26, 6], [26, 16], [33, 17]]); lamps(b, FH, [[6, 5], [6, 16], [18, 4], [27, 4.5], [33, 4.5]]);
       // ---- Lager-Deckung EG
-      b.prop('container', 20, 0, 5.5, 6.0, 2.6, 2.4, 'cont1'); b.prop('container', 27, 0, 14.5, 2.4, 2.6, 6.0, 'cont2'); b.prop('container', 18.5, 0, 14.5, 6.0, 2.6, 2.4, 'cont3');
+      b.prop('container', 20, 0, 5.5, 6.0, 2.6, 2.4, 'cont1'); b.prop('container', 27, 0, 12.5, 2.4, 2.6, 6.0, 'cont2'); b.prop('container', 18.5, 0, 14.5, 6.0, 2.6, 2.4, 'cont3');
       b.prop('container', 24, 0, 11.7, 2.4, 2.6, 2.4, 'cont1');
       crate(b, 14, 3.5, 1.4, 1.4); crate(b, 15.5, 3.5, 1.4, 1.4); crate(b, 14.7, 3.5, 1.2, 1.2, 1.4); crate(b, 33, 6, 1.4, 1.4); crate(b, 34.2, 7.4, 1.2, 1.2);
       b.prop('pallet', 30, 0, 19.5, 1.3, 1.6, 1.3, 'crate'); b.prop('pallet', 31.5, 0, 19.5, 1.3, 1.6, 1.3, 'crate'); b.prop('forklift', 22, 0, 19, 1.4, 2.0, 2.6, 'forklift');
-      b.prop('shelf', 14, 0, 18.5, 0.8, 2.4, 6.0, 'metal'); b.prop('shelf', 13, 0, 18.5, 0.8, 2.4, 6.0, 'metal');
+      b.prop('shelf', 14, 0, 19.2, 0.8, 2.4, 3.6, 'metal'); b.prop('shelf', 13, 0, 19.2, 0.8, 2.4, 3.6, 'metal');
       // Büro-Möbel
       b.prop('counter', 6, 0, 17.5, 4.0, 1.0, 0.8, 'wood'); b.prop('sofa', 2, 0, 14, 1.0, 0.9, 3.0, 'fabric'); b.prop('table', 6, 0, 4, 3.0, 0.8, 1.4, 'wood'); b.prop('counter', 0.7, 0, 7, 0.7, 0.95, 4, 'wood');
-      b.prop('table', 33, 0, 17, 3.0, 0.8, 1.2, 'wood'); b.prop('shelf', 35.5, 0, 14.5, 0.6, 2.0, 3.0, 'metal');
+      b.prop('table', 33, 0, 17, 3.0, 0.8, 1.2, 'wood'); b.prop('shelf', 35.5, 0, 14.0, 0.6, 2.0, 2.0, 'metal');
       // OG
-      b.prop('table', 6, FH, 5, 3.0, 0.8, 1.4, 'wood'); b.prop('table', 6, FH, 16, 3.0, 0.8, 1.4, 'wood'); b.prop('shelf', 11.5, FH, 6, 0.6, 2.0, 3.0, 'wood');
+      b.prop('table', 6, FH, 5, 3.0, 0.8, 1.4, 'wood'); b.prop('table', 6, FH, 16, 3.0, 0.8, 1.4, 'wood'); b.prop('shelf', 11.5, FH, 8.6, 0.6, 2.0, 3.0, 'wood');
       b.prop('table', 27, FH, 4.5, 3.0, 0.8, 1.4, 'wood'); b.prop('table', 33, FH, 4.5, 3.0, 0.8, 1.4, 'wood'); b.prop('shelf', 35.5, FH, 2.5, 0.6, 2.0, 3.0, 'metal');
       crate(b, 18, 2, 1.2, 1.2, FH); crate(b, 20, 2.2, 1.2, 1.2, FH);
       // Hof
@@ -209,11 +209,11 @@ export const MAPS = {
       lamps(b, FH, [[1.5, 11], [32.5, 11], [17, 1.5], [17, 20.5], [8, 6], [8, 16], [26, 6], [26, 16], [17, 7], [17, 15]]);
       // ---- Möblierung
       b.prop('table', 8, 0, 5.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 26, 0, 5.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 8, 0, 16.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 26, 0, 16.5, 4.0, 0.9, 1.2, 'lab');
-      b.prop('table', 8, 0, 11, 2.0, 0.9, 3.0, 'lab'); b.prop('table', 26, 0, 11, 2.0, 0.9, 3.0, 'lab'); b.prop('shelf', 17, 0, 4.0, 5, 2.0, 0.6, 'metal'); b.prop('shelf', 17, 0, 18.0, 5, 2.0, 0.6, 'metal');
+      b.prop('table', 8, 0, 11, 2.0, 0.9, 3.0, 'lab'); b.prop('table', 26, 0, 11, 2.0, 0.9, 3.0, 'lab'); b.prop('shelf', 14.6, 0, 3.5, 2.4, 2.0, 0.6, 'metal'); b.prop('shelf', 19.4, 0, 3.5, 2.4, 2.0, 0.6, 'metal'); b.prop('shelf', 14.6, 0, 18.5, 2.4, 2.0, 0.6, 'metal'); b.prop('shelf', 19.4, 0, 18.5, 2.4, 2.0, 0.6, 'metal');
       b.prop('server', 15, 0, 9, 0.9, 2.1, 0.9, 'server'); b.prop('server', 19, 0, 9, 0.9, 2.1, 0.9, 'server'); b.prop('server', 15, 0, 13, 0.9, 2.1, 0.9, 'server'); b.prop('server', 19, 0, 13, 0.9, 2.1, 0.9, 'server');
       crate(b, 1.2, 14, 1.0, 1.0); crate(b, 32.8, 6, 1.0, 1.0); b.prop('bench', 1.4, 0, 19, 1.0, 0.9, 2.0, 'metal');
-      b.prop('table', 8, FH, 5.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 26, FH, 16.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 17, FH, 11, 6.0, 0.9, 1.6, 'lab'); b.prop('sofa', 8, FH, 18.4, 3.0, 0.9, 1.0, 'fabric');
-      b.prop('shelf', 29.5, FH, 6, 0.6, 2.0, 3.0, 'metal'); b.prop('shelf', 4.0, FH, 11, 0.6, 2.0, 3.0, 'metal');
+      b.prop('table', 8, FH, 5.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 26, FH, 16.5, 4.0, 0.9, 1.2, 'lab'); b.prop('table', 17, FH, 11, 4.8, 0.9, 1.6, 'lab'); b.prop('sofa', 10.6, FH, 18.3, 3.0, 0.9, 1.0, 'fabric');
+      b.prop('shelf', 29.5, FH, 6, 0.6, 2.0, 3.0, 'metal'); b.prop('shelf', 4.0, FH, 9.4, 0.6, 2.0, 2.4, 'metal');
       // Hof
       car(b, 25, -7, 'x', 'van'); car(b, 9, 29, 'x', 'car2'); b.prop('container', 42, 0, 11, 2.4, 2.6, 6.0, 'cont2'); b.prop('container', -8, 0, 11, 2.4, 2.6, 6.0, 'cont3');
       crate(b, 40, 4, 1.4, 1.4); crate(b, 38.6, 4, 1.4, 1.4); crate(b, -6, 22, 1.4, 1.4); crate(b, 6, -6, 1.4, 1.4); crate(b, 28, -6, 1.4, 1.4); crate(b, 28, 28, 1.4, 1.4);

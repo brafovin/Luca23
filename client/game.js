@@ -1,7 +1,7 @@
 // FRACTURE POINT – Spiel-Client: Netzwerk, Prediction, Interpolation, Eingabe, Effekte
 import * as THREE from 'three';
 import { World } from '../shared/world.js';
-import { stepPlayer, newMoveState } from '../shared/move.js';
+import { stepPlayer, newMoveState, stepDrone } from '../shared/move.js';
 import { PLAYER, WEAPONS, OPERATORS, GADGETS, RULES, TEAM_NAMES, moveMul, clamp } from '../shared/data.js';
 import { PlayerModel, buildDrone, buildGadget, orientToNormal } from './models.js';
 import { ViewModel } from './viewmodel.js';
@@ -18,7 +18,7 @@ export class Game {
     this.world = null; this.active = false; this.me = { id: 0 }; this.roster = new Map(); this.picks = new Map();
     this.phase = 'lobby'; this.tl = 0; this.round = 0; this.score = [0, 0]; this.swapped = false; this.site = null; this.siteName = ''; this.mapName = '';
     this.yaw = 0; this.pitch = 0; this.recoilAcc = 0; this.seq = 0; this.pending = []; this.sendBuf = []; this.sendT = 0;
-    this.pred = newMoveState(); this.err = V3(); this.keys = {}; this.mouse = { l: false, r: false, dx: 0, dy: 0 }; this.actQ = []; this.fireT = 0; this.fireHeld = false; this.camY = 1.68; this.bobT = 0;
+    this.pred = newMoveState(); this.err = V3(); this.dp = null; this.derr = V3(); this.keys = {}; this.mouse = { l: false, r: false, dx: 0, dy: 0 }; this.actQ = []; this.fireT = 0; this.fireHeld = false; this.camY = 1.68; this.bobT = 0;
     this.snaps = []; this.players = new Map(); this.drones = new Map(); this.gadgetMeshes = new Map(); this.projMeshes = new Map(); this.camMeshes = new Map(); this.pings = []; this.tracers = []; this.marked = new Set(); this.spotted = new Set();
     this.snap = null; this.flashT = 0; this.kills = []; this.stats = []; this.dead = false; this.specIdx = 0; this.shake = 0; this.devYaw = 0; this.lastSend = 0; this.clockOffset = 0; this.latency = 0;
     this.sonarRings = []; this.smokes = new Map(); this.chatOpen = false; this.sb = false; this.mapOpen = false; this.lean = 0; this.leanV = 0; this.lastStepT = 0; this.reloadTotal = 1; this.prevRl = 0; this.interactTarget = null;
@@ -65,8 +65,8 @@ export class Game {
       if (this.phase === 'pick') { if (e.code === 'Tab') e.preventDefault(); return; }
       switch (e.code) {
         case 'KeyR': this.actQ.push('reload'); break; case 'Digit1': this.actQ.push('w0'); break; case 'Digit2': this.actQ.push('w1'); break;
-        case 'KeyG': this.actQ.push('g1'); if (this.snap) this.vm.doThrow(this._gThrow(this.snap.me.g1)); break;
-        case 'KeyT': this.actQ.push('g2'); if (this.snap) this.vm.doThrow(this._gThrow(this.snap.me.g2)); break;
+        case 'KeyG': this.actQ.push('g1'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g1)); break;
+        case 'KeyT': this.actQ.push('g2'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g2)); break;
         case 'KeyV': this.actQ.push('melee'); break; case 'KeyF': this.actQ.push('use'); break;
         case 'KeyZ': this.actQ.push('device'); this.devYaw = null; break; case 'KeyX': this.actQ.push('ping'); break;
         case 'KeyQ': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camp'); break; case 'KeyE': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camn'); break;
@@ -95,6 +95,7 @@ export class Game {
   onSnap(m) {
     const now = performance.now(); m._t = now; this.snaps.push(m); if (this.snaps.length > 30) this.snaps.shift(); this.snap = m;
     const me = m.me; this.phase = m.ph; this.tl = m.tl; this.score = m.sc;
+    const oldDp = this.dp ? V3(this.dp.x, this.dp.y, this.dp.z) : null;   // Position vor dem Abgleich
     // Reconciliation
     if (me.alive) {
       const old = V3(this.pred.x, this.pred.y, this.pred.z);
@@ -104,6 +105,13 @@ export class Game {
       const d = V3(this.pred.x, this.pred.y, this.pred.z).sub(old);
       if (d.length() < 2.5) this.err.sub(d); else this.err.set(0, 0, 0);
     } else { this.pending = []; Object.assign(this.pred, { x: me.x, y: me.y, z: me.z }); }
+    // Drohne: lokale Vorhersage mit Server-Abgleich (kein Warten auf 20-Hz-Snapshots)
+    if (me.alive && me.dev === 'drone' && me.dr && me.dr.al) {
+      const old = oldDp;
+      this.dp = { x: me.dr.x, y: me.dr.y, z: me.dr.z, vx: me.dr.vx || 0, vy: me.dr.vy || 0, vz: me.dr.vz || 0 };
+      for (const c of this.pending) this._simulate(c, me);
+      if (old) { const d = V3(this.dp.x, this.dp.y, this.dp.z).sub(old); if (d.length() < 2.5) this.derr.sub(d); else this.derr.set(0, 0, 0); } else this.derr.set(0, 0, 0);
+    } else { this.dp = null; this.derr.set(0, 0, 0); }
     this.marked = new Set(m.rv);
     if (this.dead && me.alive) this.dead = false;
     if (!me.alive && !this.dead && this.phase !== 'pick') { this.dead = true; this.specIdx = 0; }
@@ -112,7 +120,9 @@ export class Game {
   _mul() { const pk = this.picks.get(this.me.id); const w = this.snap ? this.snap.me : null; if (!pk || !w) return 1; const wid = this.currentWeaponId(); return moveMul(pk.op, wid); }
   currentWeaponId() { const op = OPERATORS[this.opId]; if (!op || !this.snap) return null; return this.snap.me.cur === 0 ? op.primary : op.secondary; }
   _simulate(c, me) {
-    me = me || this.snap.me; if (this.phase === 'pick' || me.dev) return;
+    me = me || this.snap.me; if (this.phase === 'pick') return;
+    if (me.dev === 'drone') { if (this.dp && me.dr) stepDrone(this.world, this.dp, { yaw: c.yaw, f: c.f, r: c.r, b: c.b }, c.dt, !!me.dr.j); return; }
+    if (me.dev) return;
     let mul = this._mul(); if (this.phase === 'prep' && this.side === 0) mul = 0;
     this.pred.slow = me.sl ? 0.4 : 1;
     stepPlayer(this.world, this.pred, { f: c.f, r: c.r, yaw: c.yaw, jump: c.b & 1, crouch: c.b & 2, sprint: c.b & 4, ads: !!(c.b & 16), dt: c.dt }, mul);
@@ -252,7 +262,7 @@ export class Game {
     const wid = this.currentWeaponId(); const w = WEAPONS[wid]; if (!w) return;
     this.fireT -= dt; const pressed = this.mouse.l && !this.fireHeld; this.fireHeld = this.mouse.l;
     if (me.dev || !locked || this.phase === 'pick' || this.phase === 'roundend') return;
-    if (this.mouse.l && this.fireT <= 0 && me.rl <= 0 && !me.sw && me.ammo > 0 && !this.sprinting && (w.auto || pressed) && (this.phase === 'action' || this.phase === 'prep')) {
+    if (this.mouse.l && this.fireT <= 0 && me.rl <= 0 && !me.sw && me.ammo > 0 && !this.sprinting && (w.auto || pressed) && this.phase === 'action') {
       this.fireT = 60 / w.rpm; this.vm.fire(this.adsK);
       this.audio.shot(w.type, null, true);
       const kick = w.kick * 0.0085 * (this.adsK ? 0.75 : 1) * (this.pred.crouch ? 0.8 : 1);
@@ -310,7 +320,8 @@ export class Game {
     let pos = V3(), yaw = this.yaw, pitch = this.pitch, roll = 0, fov = fovBase; this.vm.setVisible(false); G.flash.visible = false; this.specName = null;
     this.err.multiplyScalar(Math.max(0, 1 - dt * 12));
     if (me && me.alive && me.dev === 'drone' && me.dr) {
-      pos.set(me.dr.x, me.dr.y, me.dr.z); fov = 95;
+      const dp = this.dp || me.dr; this.derr.multiplyScalar(Math.max(0, 1 - dt * 14));
+      pos.set(dp.x + this.derr.x, dp.y + this.derr.y, dp.z + this.derr.z); fov = 95;
       if (this.devYaw === null) { this.devYaw = 0; }
     } else if (me && me.alive && me.dev === 'cam') {
       const cs = this._camList(); const c = cs[clamp(me.ci, 0, cs.length - 1)];
@@ -367,7 +378,7 @@ export class Game {
 
   _updateEntities(dt, now) {
     for (const [id, m] of this.drones) {
-      m.p.lerp(m.tgt, Math.min(1, dt * 12)); m.obj.position.copy(m.p); m.obj.rotation.y = m.yaw; for (const r of m.obj.userData.rotors) r.rotation.y += dt * 60; m.obj.position.y += Math.sin(now * 0.004 + id) * 0.01;
+      m.p.lerp(m.tgt, Math.min(1, dt * 12)); m.obj.position.copy(m.p); m.obj.visible = !(this.snap && this.snap.me.dev === 'drone' && id === this.me.id); m.obj.rotation.y = m.yaw; for (const r of m.obj.userData.rotors) r.rotation.y += dt * 60; m.obj.position.y += Math.sin(now * 0.004 + id) * 0.01;
       m.obj.visible = !(id === this.me.id && this.snap && this.snap.me.dev === 'drone');
     }
     for (const m of this.gadgetMeshes.values()) { const dis = m.dis > now; for (const led of m.obj.userData.leds || []) led.visible = !dis && (Math.floor(now / 400) % 2 === 0 || m.type === 'mine'); }

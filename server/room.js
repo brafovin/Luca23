@@ -1,7 +1,7 @@
 // FRACTURE POINT – Raum: Lobby, Match, Runden, Simulation (autoritativ)
 import { World } from '../shared/world.js';
 import { getNav } from '../shared/nav.js';
-import { stepPlayer, newMoveState, stepFly } from '../shared/move.js';
+import { stepPlayer, newMoveState, stepFly, stepDrone, findDroneSpot } from '../shared/move.js';
 import { moveMul, WEAPONS, OPERATORS, OP_LIST, opsOfTeam, RULES, PLAYER, BOT_NAMES, clamp, TEAM_ATK, TEAM_DEF } from '../shared/data.js';
 import { MAP_IDS } from '../shared/maps.js';
 import { Bot } from './bot.js';
@@ -164,8 +164,8 @@ export class Room {
     p.ms.slow = 1; p.ms.vx = p.ms.vz = p.ms.vy = 0; p.camIdx = 0;
     if (p.side === TEAM_ATK) {
       const m = p.ms; p.drone = { x: m.x + Math.sin(p.yaw) * -1.2, y: m.y + 0.5, z: m.z - Math.cos(p.yaw) * 1.2, yaw: p.yaw, pitch: 0, hp: 25, alive: true, owner: p.id, off: 0, vx: 0, vy: 0, vz: 0 };
-      // Drohne in freier Position starten
-      p.drone.x = m.x; p.drone.z = m.z; p.drone.y = m.y + 1.0;
+      // Drohne in freier Position starten (nie in Möbeln/Wänden)
+      const spot = findDroneSpot(this.world, m.x, m.y, m.z); p.drone.x = spot.x; p.drone.y = spot.y; p.drone.z = spot.z;
     } else p.drone = null;
   }
 
@@ -257,6 +257,9 @@ export class Room {
     }
   }
 
+  // Waffen, Nahkampf, Wurf-/Kampfgadgets und jeglicher Schaden sind nur in der Kampfrunde aktiv.
+  combatLive() { return this.phase === 'action'; }
+
   frozen(p) { return this.phase === 'pick' || this.phase === 'roundend' && false || (this.phase === 'prep' && p.side === TEAM_ATK); }
 
   applyCmd(p, c, isBot) {
@@ -277,15 +280,12 @@ export class Room {
       void prevY;
       p.speed = Math.hypot(p.ms.vx, p.ms.vz);
       // Kampf
-      if (this.phase === 'action' || this.phase === 'prep') {
-        this.handleFire(p, fireBit, dt);
-        for (const a of acts) this.handleAction(p, a);
-        this.handleBuild(p, !!(b & 32), dt);
-      }
+      if (this.combatLive()) this.handleFire(p, fireBit, dt);
+      else { p.fireHeld = false; p.firing = 0; p.bloom = 0; }
+      // Vorbereitungsphase: nur nicht-schädliche Aktionen (Waffenwechsel, Nachladen, Türen, Drohne/Kamera, Ping, Verstärken, Gadget-Platzierung)
+      for (const a of acts) this.handleAction(p, a);
+      if (this.phase === 'action' || this.phase === 'prep') this.handleBuild(p, !!(b & 32), dt);
     }
-    // Aktionen, die auch im Gerätemodus gelten
-    if (p.device || inPick) for (const a of acts) if (a === 'device' && !inPick) this.handleAction(p, a);
-    if (p.device && (acts.includes('ping'))) this.handleAction(p, 'ping');
     p.ms.slow = 1;
   }
 
@@ -391,7 +391,7 @@ export class Room {
   }
 
   hurt(q, amt, by, wname, head, from) {
-    if (!q.alive || this.phase === 'roundend' || this.phase === 'pick') return;
+    if (!q.alive || !this.combatLive()) return;   // Schaden nur in der Kampfphase (serverseitig)
     amt = Math.max(1, Math.round(amt)); q.hp -= amt; q.lastHit = this.time;
     this.ev({ e: 'dmg', to: q.id, from, amt, head: !!head }, p => p.id === q.id);
     if (by) this.ev({ e: 'hit', to: by.id, head: !!head, kill: q.hp <= 0, amt }, p => p.id === by.id);
@@ -410,7 +410,7 @@ export class Room {
     if (g.hp <= 0) this.removeGadget(g, true);
   }
   hurtDrone(dr, dmg, by) {
-    if (!dr.alive) return; dr.hp -= dmg * 0.8; if (dr.hp <= 0) { dr.alive = false; const o = this.players.get(dr.owner); if (o && o.device === 'drone') o.device = null; this.ev({ e: 'drx', id: dr.owner, x: dr.x, y: dr.y, z: dr.z }, null); }
+    if (!dr.alive || !this.combatLive()) return; dr.hp -= dmg * 0.8; if (dr.hp <= 0) { dr.alive = false; const o = this.players.get(dr.owner); if (o && o.device === 'drone') o.device = null; this.ev({ e: 'drx', id: dr.owner, x: dr.x, y: dr.y, z: dr.z }, null); }
   }
 
   handleAction(p, a) {
@@ -420,7 +420,7 @@ export class Room {
       case 'w0': case 'w1': { const i = a === 'w0' ? 0 : 1; if (p.cur !== i && !p.device) { p.cur = i; p.reloadEnd = 0; p.swapEnd = clock + 0.45; } break; }
       case 'g1': this.useGadget(p, p.g1, 1); break;
       case 'g2': this.useGadget(p, p.g2, 2); break;
-      case 'melee': this.melee(p); break;
+      case 'melee': if (this.combatLive()) this.melee(p); break;
       case 'use': this.useInteract(p); break;
       case 'device': this.toggleDevice(p); break;
       case 'ping': this.doPing(p); break;
@@ -498,13 +498,15 @@ export class Room {
   useGadget(p, g, slot) {
     if (!g || g.n <= 0) {
       // Hohlladung zünden auch bei 0 Rest
-      if (g && g.id === 'charge') { this.detonateCharges(p); }
+      if (g && g.id === 'charge' && this.combatLive()) { this.detonateCharges(p); }
       return;
     }
     if (p.clock < p.gadT) return;
     const W = this.world, d = fwd(p.yaw, p.pitch), ex = p.ms.x, ey = this.eye(p), ez = p.ms.z;
     const type = g.id;
     const throwables = ['flash', 'smoke', 'emp', 'blast', 'impact', 'sonar'];
+    // In der Vorbereitung sind Wurfgeräte, Heilung und Sprengladungen gesperrt; nur platzierbare Gadgets sind erlaubt
+    if (!this.combatLive() && (throwables.includes(type) || type === 'stim' || type === 'charge')) return;
     if (type === 'charge') {
       if ([...this.gadgets.values()].some(q => q.type === 'charge' && q.owner === p.id)) { this.detonateCharges(p); return; }
     }
@@ -690,12 +692,12 @@ export class Room {
       g.t += dt;
       if (g.life && g.t > g.life) { this.removeGadget(g, false); continue; }
       if (g.type === 'mine') {
-        if (g.t < g.armT || this.gadgetDisabled(g)) continue;
+        if (!this.combatLive() || g.t < g.armT || this.gadgetDisabled(g)) continue;
         for (const q of this.players.values()) if (q.alive && q.side !== g.side && Math.hypot(q.ms.x - g.x, q.ms.z - g.z) < 1.6 && Math.abs(q.ms.y - g.y) < 1.5) {
           this.removeGadget(g, false); this.explosion(g.x, g.y + 0.2, g.z, 3.2, 75, g.owner, 'Schockmine', 'shock'); break;
         }
       } else if (g.type === 'wire') {
-        for (const q of this.players.values()) if (q.alive && q.side !== g.side && Math.hypot(q.ms.x - g.x, q.ms.z - g.z) < 1.0 && Math.abs(q.ms.y - g.y) < 0.6) { q.ms.slow = 0.4; q.wireT = T; this.hurtSlow(q, g, dt); }
+        if (this.combatLive()) for (const q of this.players.values()) if (q.alive && q.side !== g.side && Math.hypot(q.ms.x - g.x, q.ms.z - g.z) < 1.0 && Math.abs(q.ms.y - g.y) < 0.6) { q.ms.slow = 0.4; q.wireT = T; this.hurtSlow(q, g, dt); }
       } else if (g.type === 'sonar') {
         if (g.t < g.armT || this.gadgetDisabled(g) || this.jammed(g)) continue;
         if (!g.pulseT || T - g.pulseT > 1.0) { g.pulseT = T; this.ev({ e: 'sonar', id: g.id }, null);
@@ -703,7 +705,7 @@ export class Room {
       } else if (g.type === 'jammer') { /* wirkt passiv */ }
     }
     // Drohnen-Störung
-    for (const q of this.players.values()) { const dr = q.drone; if (!dr || !dr.alive) continue; dr.jam = this.jammedPos(dr.x, dr.y, dr.z, q.side) || (dr.dis && dr.dis > T); if (this.jammedPos(dr.x, dr.y, dr.z, q.side)) { dr.hp -= 6 * dt; if (dr.hp <= 0) this.hurtDrone(dr, 99); } }
+    for (const q of this.players.values()) { const dr = q.drone; if (!dr || !dr.alive) continue; dr.jam = this.jammedPos(dr.x, dr.y, dr.z, q.side) || (dr.dis && dr.dis > T); if (this.combatLive() && this.jammedPos(dr.x, dr.y, dr.z, q.side)) { dr.hp -= 6 * dt; if (dr.hp <= 0) this.hurtDrone(dr, 99); } }
     // Marken abräumen
     for (const m of this.marks) for (const [k, t] of m) if (t < T) m.delete(k);
     // Nachladen / Effekte
@@ -727,11 +729,8 @@ export class Room {
     if (p.device === 'drone') {
       const dr = p.drone; if (!dr || !dr.alive) { p.device = null; return; }
       dr.yaw = p.yaw; dr.pitch = p.pitch;
+      stepDrone(this.world, dr, { yaw: p.yaw, f: c.f, r: c.r, b }, dt, !!(dr.jam || (dr.dis && dr.dis > this.time)));
       if (dr.jam || (dr.dis && dr.dis > this.time)) return;
-      const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), f = clamp(c.f || 0, -1, 1), r = clamp(c.r || 0, -1, 1), sp = 4.6;
-      const vx = (-sin * f + cos * r) * sp, vz = (-cos * f - sin * r) * sp, vy = ((b & 1) ? 1 : 0) * 3 - ((b & 2) ? 1 : 0) * 3;
-      dr.vx += (vx - dr.vx) * Math.min(1, dt * 8); dr.vy += (vy - dr.vy) * Math.min(1, dt * 8); dr.vz += (vz - dr.vz) * Math.min(1, dt * 8);
-      stepFly(this.world, dr, dr.vx, dr.vy, dr.vz, dt, 0.2);
       // Markieren
       const pressed = fireBit && !p.fireHeld; p.fireHeld = fireBit;
       if (pressed) this.droneMark(p, dr);
@@ -833,7 +832,7 @@ export class Room {
       const me = { ack: p.lastSeq, x: m.x, y: m.y, z: m.z, vx: r2(m.vx), vy: r2(m.vy), vz: r2(m.vz), g: m.ground ? 1 : 0, c: m.crouch ? 1 : 0, h: m.h, hp: Math.round(p.hp), mhp: p.maxhp, alive: p.alive ? 1 : 0,
         cur: p.cur, ammo: w.ammo, res: w.reserve, rl: p.reloadEnd ? r2(p.reloadEnd - p.clock) : 0, g1: p.g1 ? [p.g1.id, p.g1.n] : 0, g2: p.g2 ? [p.g2.id, p.g2.n] : 0, rf: p.rf, br: p.barr,
         sl: this.time - (p.wireT || -9) < 0.3 ? 1 : 0, bp: r2(p.bp || 0), bk: p.bk || '', dev: p.device, ci: p.camIdx, ft: r2(p.flashT), sw: p.swapEnd > p.clock ? 1 : 0, ch: [...this.gadgets.values()].some(g => g.type === 'charge' && g.owner === p.id) ? 1 : 0,
-        dr: p.drone ? { x: r2(p.drone.x), y: r2(p.drone.y), z: r2(p.drone.z), hp: Math.round(p.drone.hp), al: p.drone.alive ? 1 : 0, j: p.drone.jam || (p.drone.dis && p.drone.dis > T) ? 1 : 0 } : 0 };
+        dr: p.drone ? { x: r2(p.drone.x), y: r2(p.drone.y), z: r2(p.drone.z), vx: r2(p.drone.vx), vy: r2(p.drone.vy), vz: r2(p.drone.vz), hp: Math.round(p.drone.hp), al: p.drone.alive ? 1 : 0, j: p.drone.jam || (p.drone.dis && p.drone.dis > T) ? 1 : 0 } : 0 };
       const snap = { t: 'snap', n: base, dr: drones, pj: prj, cm: cams, me, rv: marks, ph: this.phase, tl: r2(timeLeft), cap: r2(this.capture / RULES.captureTime), cs: this.capState || 0, sc: this.score };
       p.ws.send(JSON.stringify(snap));
     }
