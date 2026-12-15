@@ -13,7 +13,7 @@ export class Audio {
     // Hall (einfacher Impuls)
     const rl = this.ctx.sampleRate * 1.4, rb = this.ctx.createBuffer(2, rl, this.ctx.sampleRate); for (let c = 0; c < 2; c++) { const rd = rb.getChannelData(c); for (let i = 0; i < rl; i++) rd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2); }
     this.reverb = this.ctx.createConvolver(); this.reverb.buffer = rb; this.revGain = this.ctx.createGain(); this.revGain.gain.value = 0.22; this.reverb.connect(this.revGain); this.revGain.connect(this.comp);
-    this.ambient();
+    this.ambient(); this._rainInit();
   }
   setVolume(v) { this.s.volume = v; if (this.master) this.master.gain.value = v; }
   setListener(p, f) {
@@ -79,6 +79,20 @@ export class Audio {
   ambient() {
     const c = this.ctx; const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380; const g = c.createGain(); g.gain.value = 0.05;
     const lfo = c.createOscillator(); lfo.frequency.value = 0.12; const lg = c.createGain(); lg.gain.value = 0.03; lfo.connect(lg); lg.connect(g.gain); lfo.start(); s.connect(f); f.connect(g); g.connect(this.master); s.start();
+  }
+  // Regen: zwei Schichten (draußen hell/laut, drinnen gedämpft) + Donner
+  _rainInit() {
+    const c = this.ctx; this.rainG = [];
+    for (const [type, freq, q] of [['highpass', 1800, 0.5], ['lowpass', 700, 0.7]]) {
+      const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.loopStart = Math.random(); const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.rainG.push(g);
+    }
+  }
+  rain(out, inn) { if (!this.rainG) return; const t = this.ctx.currentTime; this.rainG[0].gain.setTargetAtTime(Math.min(1, out) * 0.16, t, 0.3); this.rainG[1].gain.setTargetAtTime(Math.min(1, inn) * 0.22 + Math.min(1, out) * 0.05, t, 0.3); }
+  thunder(dist = 1) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900 / (0.6 + dist), t); f.frequency.exponentialRampToValueAtTime(70, t + 3.5);
+    const g = c.createGain(); const v = 0.5 / (0.5 + dist * 0.5); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.15); g.gain.setTargetAtTime(v * 0.5, t + 0.2, 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
+    s.connect(f); f.connect(g); g.connect(this.comp); g.connect(this.reverb); s.start(t); s.stop(t + 4.5);
   }
   // Dauerton für Drohne/Kamera
   hum(on, kind) {

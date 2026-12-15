@@ -320,7 +320,11 @@ export class Game {
       const sp = Math.hypot(this.pred.vx, this.pred.vz); const moving = this.pred.ground ? Math.min(1, sp / 4.5) : 0; this.bobT += dt * (this.sprinting ? 11 : 8) * moving;
       const bobY = Math.sin(this.bobT * 2) * 0.014 * moving * (1 - this.adsK * 0.7), bobX = Math.cos(this.bobT) * 0.01 * moving * (1 - this.adsK * 0.7);
       const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-      pos.set(this.pred.x + this.err.x + rx * (this.lean * 0.34 + bobX), this.pred.y + this.err.y + this.camY + bobY, this.pred.z + this.err.z + rz * (this.lean * 0.34 + bobX));
+      const bx = this.pred.x + this.err.x, by = this.pred.y + this.err.y + this.camY + bobY, bz = this.pred.z + this.err.z;
+      // seitliche Lehnbewegung nicht durch Wände/Möbel schieben
+      let off = this.lean * 0.34 + bobX;
+      if (this.world && Math.abs(off) > 0.001) { const s = Math.sign(off), h = this.world.raycast(bx, by, bz, rx * s, 0, rz * s, Math.abs(off) + 0.16, b => b.k === 'glass'); if (h) off = s * Math.max(0, h.t - 0.16); }
+      pos.set(bx + rx * off, by, bz + rz * off);
       roll = -this.lean * 0.14; this.adsK = this.adsK ?? 0;
       this.adsSmooth = (this.adsSmooth || 0) + ((this.mouse.r && document.pointerLockElement ? 1 : 0) - (this.adsSmooth || 0)) * Math.min(1, dt * 12);
       fov = fovBase - this.adsSmooth * (fovBase * 0.3); this.vm.setVisible(true);
@@ -334,12 +338,15 @@ export class Game {
     }
     // Wackeln
     this.shake = Math.max(0, this.shake - dt * 2.5); const sh = this.shake * this.shake * 0.04; const tt = now * 0.05;
+    if (window.__fc) { const f = window.__fc; pos.set(f.x, f.y, f.z); yaw = f.yaw || 0; pitch = f.pitch || 0; roll = 0; }  // Entwickler-Freikamera
     cam.position.copy(pos); cam.rotation.set(pitch + Math.sin(tt * 2.1) * sh, yaw + Math.cos(tt * 1.7) * sh, roll, 'YXZ');
     if (me && me.dev === 'drone') cam.rotation.set(pitch, yaw, 0, 'YXZ');
     cam.fov = fov; cam.updateProjectionMatrix(); this.curPitch = pitch;
     const fwd = V3(0, 0, -1).applyEuler(cam.rotation); this.audio.setListener(pos, fwd);
     // Viewmodel
     if (this.vm.visible) {
+      let wp = 0; if (this.world && me && me.alive) { const fd = V3(0, 0, -1).applyEuler(cam.rotation); const h = this.world.raycast(pos.x, pos.y, pos.z, fd.x, fd.y, fd.z, 1.1, b => b.k === 'glass'); if (h) wp = clamp((0.95 - h.t) / 0.55, 0, 1); }
+      this._wp = (this._wp || 0) + (wp - (this._wp || 0)) * Math.min(1, dt * 14); this.vm.wallPush = this._wp;
       const sp = Math.hypot(this.pred.vx, this.pred.vz);
       this.vm.update(dt, { ads: this.mouse.r && !!document.pointerLockElement, sprint: this.sprinting, speed: sp, ground: this.pred.ground, rl: me ? me.rl : 0, lean: this.lean, crouch: this.pred.crouch, mx: this._mdx || 0, my: this._mdy || 0 });
       G.vmCamera.fov = 58; G.vmCamera.updateProjectionMatrix(); G.vmCamera.position.set(0, 0, 0); G.vmCamera.rotation.set(0, 0, 0);

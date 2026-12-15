@@ -18,7 +18,7 @@ export function handleConnection(ws) {
       if (m.t === 'join') { room = rooms.get(String(m.code || '').toUpperCase()); if (!room) return ws.send(JSON.stringify({ t: 'error', msg: 'Raum nicht gefunden' })); }
       else if (m.t === 'quick') { room = [...rooms.values()].find(r => !r.solo && r.state === 'lobby' && r.humans().length < 10) || [...rooms.values()].find(r => !r.solo && r.state === 'match' && r.players.size && [...r.players.values()].some(p => p.bot)) || mkRoom(); }
       else { room = mkRoom(); if (m.t === 'solo') room.solo = true; }
-      if (m.map && ['villa', 'depot', 'lab'].includes(m.map) && room.state === 'lobby' && room.humans().length === 0) room.mapId = m.map;
+      if (m.map && ['campus', 'villa', 'depot', 'lab'].includes(m.map) && room.state === 'lobby' && room.humans().length === 0) room.mapId = m.map;
       const p = room.addHuman(ws, ws.name);
       if (!p) return ws.send(JSON.stringify({ t: 'error', msg: 'Raum voll' }));
       ws.room = room; ws.send(JSON.stringify({ t: 'welcome', id: p.id, code: room.code }));

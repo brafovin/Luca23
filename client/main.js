@@ -40,11 +40,12 @@ const net = {
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
 
 const ui = new UI(root, {
-  save, apply: () => { gfx.applySettings(); audio.setVolume(settings.volume); },
+  save, apply: () => { gfx.applySettings(); audio.setVolume(settings.volume); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
   net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { ui.menu(settings, mapList(), e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
-window.__game = game; window.__gfx = gfx;
+gfx.weatherOverride = settings.weather || new URLSearchParams(location.search).get('weather') || null;
+window.__game = game; window.__gfx = gfx; gfx.weather.onThunder = d => audio.thunder(d);
 
 let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '';
 
@@ -128,7 +129,7 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (game.active) { game.frame(dt, now); gfx.render(dt); }
+  if (game.active) { game.frame(dt, now); gfx.render(dt); audio.rain(gfx.rainOut, gfx.rainIn); }
   else { gfx.renderer.clear(); }
 }
 requestAnimationFrame(loop);

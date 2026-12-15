@@ -65,7 +65,7 @@ export class Nav {
     open.push(s.id, 0);
     const h = n => Math.hypot(n.x - g.x, n.y - g.y, n.z - g.z) + 0;
     let guard = 0;
-    while (open.size && guard++ < 40000) {
+    while (open.size && guard++ < 150000) {
       const cur = open.pop();
       if (cur === g.id) {
         const out = [g]; let c = cur; while (came.has(c)) { c = came.get(c); out.push(this.nodes[c]); }

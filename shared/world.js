@@ -44,6 +44,8 @@ export class World {
       camera: (x, y, z, yaw, pitch = -0.25, name = 'CAM') => W.meta.cameras.push({ x, y, z, yaw, pitch, name }),
       light: (x, y, z, int = 1, color = 0xfff1d6, r = 10) => W.meta.lights.push({ x, y, z, int, color, r }),
       decor: (o) => W.meta.decor.push(o),
+      // reine Render-Deko ohne Kollision (Monitore, Bilder, Schilder, Kabel ...). rot = Vierteldrehungen (0..3)
+      deco: (kind, x, y, z, w, h, d, mat, opts = {}) => W.meta.decor.push({ t: 'prop', kind, x, y, z, w, h, d, mat, ...opts }),
       bounds: (x0, z0, x1, z1) => { W.meta.bounds = { x0, z0, x1, z1 }; },
       FLOOR_H, WALL_H,
     };

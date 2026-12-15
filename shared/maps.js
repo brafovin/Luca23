@@ -1,5 +1,6 @@
 // FRACTURE POINT – Karten. Koordinaten in Metern, Y = oben, Z nach Süden.
 // yaw 0 = blickt nach -Z (Norden), PI/2 = -X (Westen), PI = +Z (Süden), -PI/2 = +X (Osten)
+import { buildCampus, CAMPUS_ROOMS } from './campus.js';
 const PI = Math.PI;
 const D = (d, w = 1.2, sw = 1) => ({ t: 'door', d, w, sw });
 const Wn = (d, w = 1.6) => ({ t: 'window', d, w });
@@ -16,6 +17,12 @@ function crate(b, x, z, s = 1.2, h = 1.2, y = 0) { b.prop('crate', x, y, z, s, h
 function hedge(b, x0, z0, x1, z1) { b.box(x0, 0, z0, x1, 1.2, z1, 'hedge', 'prop', { decor: 'hedge' }); }
 
 export const MAPS = {
+  // ====================================================================== CAMPUS (100x100 m)
+  campus: {
+    name: 'MERIDIAN CAMPUS', desc: 'Großer Firmencampus: Hauptgebäude, Annex, Technikring, Parkplatz und zwei Innenhöfe (100×100 m).', ground: 'grass',
+    build(b) { buildCampus(b); },
+  },
+
   // ====================================================================== VILLA
   villa: {
     name: 'KESTREL VILLA', desc: 'Zweigeschossige Villa mit Garage, Atrium und vielen Fenstern.',
@@ -221,3 +228,5 @@ export const MAPS = {
   },
 };
 export const MAP_IDS = Object.keys(MAPS);
+// Raumlisten für Kartenprüfung (werden beim Aufbau der Welt gefüllt)
+export const ROOMS = { campus: CAMPUS_ROOMS };

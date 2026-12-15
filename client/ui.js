@@ -94,11 +94,12 @@ export class UI {
       <div class="rowset">Mausempfindlichkeit<input type="range" id="s1" min="0.2" max="3" step="0.05" value="${s.sens}"></div>
       <div class="rowset">Sichtfeld (FOV)<input type="range" id="s2" min="60" max="110" step="1" value="${s.fov}"></div>
       <div class="rowset">Lautstärke<input type="range" id="s3" min="0" max="1" step="0.05" value="${s.volume}"></div>
-      <div class="rowset">Grafikqualität<select id="s4"><option value="low">Niedrig</option><option value="med">Mittel</option><option value="high">Hoch</option></select></div>
+      <div class="rowset">Grafikqualität<select id="s4"><option value="low">Niedrig</option><option value="med">Mittel (Bloom, SMAA)</option><option value="high">Hoch (Ambient Occlusion, MSAA)</option></select></div>
+      <div class="rowset">Wetter<select id="s6"><option value="">Automatisch (je Map)</option><option value="golden">Goldene Stunde</option><option value="overcast">Bewölkt</option><option value="rain">Regen</option><option value="storm">Gewitter</option><option value="night">Nacht</option></select></div>
       <div class="rowset">Y-Achse invertieren<input type="checkbox" id="s5" ${s.invert ? 'checked' : ''}></div>
       <button class="primary" id="ok">Fertig</button></div>`;
-    this.root.appendChild(n); n.querySelector('#s4').value = s.quality;
-    const upd = () => { s.sens = +n.querySelector('#s1').value; s.fov = +n.querySelector('#s2').value; s.volume = +n.querySelector('#s3').value; s.quality = n.querySelector('#s4').value; s.invert = n.querySelector('#s5').checked; this.cb.apply(); };
+    this.root.appendChild(n); n.querySelector('#s4').value = s.quality; n.querySelector('#s6').value = s.weather || '';
+    const upd = () => { s.sens = +n.querySelector('#s1').value; s.fov = +n.querySelector('#s2').value; s.volume = +n.querySelector('#s3').value; s.quality = n.querySelector('#s4').value; s.weather = n.querySelector('#s6').value; s.invert = n.querySelector('#s5').checked; this.cb.apply(); };
     n.querySelectorAll('input,select').forEach(i => i.oninput = upd); n.querySelector('#ok').onclick = () => { upd(); n.remove(); this.cb.save(); };
   }
 
