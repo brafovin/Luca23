@@ -5,6 +5,8 @@ import { stepPlayer, newMoveState, stepDrone } from '../shared/move.js';
 import { PLAYER, WEAPONS, OPERATORS, GADGETS, RULES, TEAM_NAMES, moveMul, clamp } from '../shared/data.js';
 import { PlayerModel, buildDrone, buildGadget, orientToNormal } from './models.js';
 import { ViewModel } from './viewmodel.js';
+import { applyLoadoutToModel, playEmote, updateEmote, normalizeLoadout, EMOTES } from './cosmetics.js';
+import { ITEM } from '../shared/shop.js';
 import { esc } from './hud.js';
 
 const SIDE_COL = ['#38a8ff', '#ff7a30'];
@@ -70,6 +72,7 @@ export class Game {
         case 'KeyG': this.actQ.push('g1'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g1)); break;
         case 'KeyT': this.actQ.push('g2'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g2)); break;
         case 'KeyV': this.actQ.push('melee'); break; case 'KeyF': this.actQ.push('use'); break;
+        case 'KeyH': if (this.snap && this.snap.me.alive && !this.snap.me.dev) this.actQ.push('emote'); break;
         case 'KeyZ': this.actQ.push('device'); this.devYaw = null; break; case 'KeyX': this.actQ.push('ping'); break;
         case 'KeyQ': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camp'); break; case 'KeyE': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camn'); break;
         case 'Tab': e.preventDefault(); this.sb = true; this.hud.sb.classList.remove('hidden'); break;
@@ -158,6 +161,7 @@ export class Game {
       }
       case 'shot': this._shot(e); break;
       case 'rl': if (!this.mine(e.p)) { const m = this.players.get(e.p); if (m) A.reload(m.model.root.position, false); } else { A.reload(null, true); this.vm.doReload(WEAPONS[e.w].reload); this.reloadTotal = WEAPONS[e.w].reload; } break;
+      case 'emo': { const m = this.players.get(e.p); if (m) playEmote(m.model, e.a); if (this.mine(e.p)) { const r = this.roster.get(e.p); this.hud.chat(r ? r.name : 'Du', '* ' + (EMOTES[e.a] || 'Emote') + ' *', false); } break; }
       case 'mel': { const m = this.players.get(e.p); if (this.mine(e.p)) { this.vm.doMelee(); A.melee(null); } else if (m) A.melee(m.model.root.position); break; }
       case 'thr': if (!this.mine(e.p)) { const m = this.players.get(e.p); if (m) A.throwSnd(); } else A.throwSnd(); break;
       case 'dmg': { const ang = this._dmgAngle(e.from); this.hud.damage(ang); A.hurt(); this.shake = Math.min(1, this.shake + e.amt / 60); break; }
@@ -316,10 +320,12 @@ export class Game {
       if (ally) model.nameTag(rosterP ? rosterP.name : ''); model.stepCb = (s, sp, cr) => { if (!cr) this.audio.step(V3(s.x, s.y + 0.1, s.z), sp > 5 ? 0.5 : 0.32, false); };
       m = { model, op: pk.op, flashT: 0 }; this.players.set(st.id, m);
     }
+    applyLoadoutToModel(m.model, pk.sk);   // Skins/Outfit/Anhänger anderer Spieler (nur bei Änderung)
     m.model.setWeapon(st.w || null);
     const alive = !!(st.f & 1);
     m.model.stepCb = alive ? (s, sp, cr) => { const p = V3(st.x, st.y + 0.1, st.z); this.audio.step(p, sp > 5 ? 0.5 : 0.32, cr); } : null;
     m.model.update({ x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch, crouch: !!(st.f & 2), speed: st.v, alive, firing: m.flashT > 0 || !!(st.f & 8), air: !!(st.f & 128), lean: st.l, sprint: st.v > 5.2 }, 1 / 60);
+    updateEmote(m.model, 1 / 60);
     if (m.flashT > 0) m.flashT -= 1 / 60;
     const reveal = alive && (this.marked.has(st.id) && pk.side !== this.side);
     m.model.setGhost(reveal);
@@ -356,7 +362,7 @@ export class Game {
       if (sc) fov = 2 * Math.atan(Math.tan(fovBase * Math.PI / 360) / this.scopeZoom) * 180 / Math.PI; else fov = fovBase - k * (fovBase * 0.3);
       const ov = !!(sc && sc.ov && k > 0.9);
       this._ovWant = ov; this.vm.setVisible(!ov);
-      { const wid0 = this.currentWeaponId(); if (wid0) { this.vm.setOp(this.opId, this.side); this.vm.setWeapon(wid0); } else this.vm.setVisible(false); }
+      { const wid0 = this.currentWeaponId(); if (wid0) { { const sk = normalizeLoadout((this.picks.get(this.me.id) || {}).sk); this.vm.setOp(this.opId, this.side); this.vm.setCosmetics(sk.wskin, sk.charm, sk.cskin); } this.vm.setWeapon(wid0); } else this.vm.setVisible(false); }
       if (G.flash) { G.flash.visible = !!this.flashlight; }
     } else {
       // Zuschauen

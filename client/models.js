@@ -481,6 +481,8 @@ export class PlayerModel {
     const uni = F(uniC), vest = F(vestC), gear = F(gearC), belt = F(0x0f1012), skin = F(0x17181a), boot = F(0x141414);
     const accM = F(teamAcc), opM = F(accHex), helm = H(side === 0 ? 0x1c2229 : 0x2a2620), plate = F(0x1a1c20), blk = F(0x131517), steel = F(0x8b9299), sole = F(0x0b0b0c), pad = F(0x0f1011), lensC = F(0x080f16);
     const visor = new THREE.MeshStandardMaterial({ color: 0x0b1218, roughness: 0.05, metalness: 1, envMapIntensity: 3 });
+    // Ursprungsfarben (für Kosmetik-Umfärbung der Vertexfarben, siehe cosmetics.js)
+    this.cols = { uni: uniC, vest: vestC, gear: gearC, helm: side === 0 ? 0x1c2229 : 0x2a2620, op: accHex }; this.cur = { ...this.cols }; this.team = teamAcc;
     this.hips = new THREE.Group(); this.hips.position.y = 0.92; root.add(this.hips);
     { // Becken, Gürtel, Holster
       const P = new Parts(), t = tools(P, 1);
@@ -553,6 +555,7 @@ export class PlayerModel {
   setWeapon(id) {
     if (this.weaponId === id) return; this.weaponId = id; if (this.weapon) { this.gunAnchor.remove(this.weapon); }
     if (!id) return; const gw = buildWeapon(id, new THREE.Color(this.op ? this.op.color : '#c0a060').getHex(), 1); this.weapon = gw; this.gunAnchor.add(gw);
+    if (this.weaponHook) this.weaponHook(gw, id);   // Kosmetik (Waffen-Skin, Anhänger)
     const gl = []; gw.traverse(o => { if (o.isMesh) gl.push(o); });
     for (const o of gl) { const g = new THREE.Mesh(o.geometry, this.ally ? allyOutlineMat : outlineMat); g.userData.isGhost = true; g.visible = this.ghost; g.renderOrder = 50; o.add(g); this._ghosts.push(g); }
     const isPistol = WEAPONS[id].type === 'pistol'; this.gunAnchor.userData.pistol = isPistol; this.gunAnchor.scale.setScalar(1);

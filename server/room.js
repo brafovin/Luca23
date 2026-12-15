@@ -5,11 +5,14 @@ import { stepPlayer, newMoveState, stepFly, stepDrone, findDroneSpot } from '../
 import { moveMul, WEAPONS, OPERATORS, OP_LIST, opsOfTeam, RULES, PLAYER, BOT_NAMES, clamp, TEAM_ATK, TEAM_DEF } from '../shared/data.js';
 import { MAP_IDS } from '../shared/maps.js';
 import { Bot } from './bot.js';
+import { ITEM } from '../shared/shop.js';
 
 const DT = 1 / 30;
 const r2 = v => Math.round(v * 100) / 100;
 const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
+// Vom Server gesetzt (Konto-System): (acctId, key, info) => Belohnung | null. Fehlt im Browser-Solo-Modus.
+export const hooks = { award: null };
 export class Room {
   constructor(code, onEmpty) {
     this.code = code; this.onEmpty = onEmpty;
@@ -24,6 +27,7 @@ export class Room {
   }
 
   // ------------------------------------------------------------------ Verwaltung
+  picksMsg() { return { t: 'picks', picks: [...this.players.values()].map(q => ({ id: q.id, op: q.op, side: q.side, sk: q.sk || null })) }; }
   humans() { return [...this.players.values()].filter(p => !p.bot); }
   send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
   broadcast(msg, filter) { const s = JSON.stringify(msg); for (const p of this.players.values()) if (!p.bot && p.ws.readyState === 1 && (!filter || filter(p))) p.ws.send(s); }
@@ -42,7 +46,7 @@ export class Room {
       const bot = cand.find(q => q.team === team) || cand[0];
       if (!bot) { return null; }
       this.players.delete(bot.id);
-      Object.assign(p, { team: bot.team, side: bot.side, op: bot.op, ms: bot.ms, alive: bot.alive, hp: bot.hp, maxhp: bot.maxhp, weapons: bot.weapons, cur: bot.cur, g1: bot.g1, g2: bot.g2, rf: bot.rf, barr: bot.barr, yaw: bot.yaw, kills: bot.kills, deaths: bot.deaths, pts: bot.pts, hs: bot.hs, drone: bot.drone, drop: true });
+      Object.assign(p, { team: bot.team, side: bot.side, op: bot.op, ms: bot.ms, alive: bot.alive, hp: bot.hp, maxhp: bot.maxhp, weapons: bot.weapons, cur: bot.cur, g1: bot.g1, g2: bot.g2, rf: bot.rf, barr: bot.barr, yaw: bot.yaw, kills: bot.kills, deaths: bot.deaths, pts: bot.pts, hs: bot.hs, drone: bot.drone, drop: true }); p.rs.k0 = p.kills; p.rs.h0 = p.hs;
       if (p.drone) p.drone.owner = p.id;
     }
     this.players.set(id, p);
@@ -53,7 +57,7 @@ export class Room {
     return { id, name: String(name || 'Spieler').slice(0, 16), bot, team: 0, side: 0, op: null, ready: false, alive: false, hp: 100, maxhp: 100,
       ms: newMoveState(), yaw: 0, pitch: 0, lean: 0, weapons: [], cur: 0, g1: null, g2: null, rf: 0, barr: 0, kills: 0, deaths: 0, pts: 0, hs: 0, cmds: [], budget: 0.3, lastSeq: 0,
       clock: 0, nextFire: 0, reloadEnd: 0, swapEnd: 0, meleeEnd: 0, fireHeld: false, bloom: 0, device: null, camIdx: 0, drone: null, flashT: 0, buildT: 0, buildKey: '', bp: 0,
-      gadT: 0, lastHit: 0, firing: 0, ai: bot ? new Bot() : null, speed: 0, ping: 0, effects: {}, stimBusy: 0 };
+      acct: null, sk: null, rs: { k0: 0, h0: 0, marks: 0, rf: 0, act: 0 }, gadT: 0, lastHit: 0, firing: 0, ai: bot ? new Bot() : null, speed: 0, ping: 0, effects: {}, stimBusy: 0 };
   }
   removePlayer(id) {
     const p = this.players.get(id); if (!p) return;
@@ -93,7 +97,7 @@ export class Room {
   pickOp(p, op) {
     if (this.phase !== 'pick' || !OPERATORS[op] || OPERATORS[op].team !== p.side) return;
     for (const q of this.players.values()) if (q.id !== p.id && q.side === p.side && q.op === op) return;
-    p.op = op; this.broadcast({ t: 'picks', picks: [...this.players.values()].map(q => ({ id: q.id, op: q.op, side: q.side })) });
+    p.op = op; this.broadcast(this.picksMsg());
   }
 
   // ------------------------------------------------------------------ Match
@@ -104,7 +108,7 @@ export class Room {
       let n = [...this.players.values()].filter(p => p.team === t).length;
       while (n < 5) { const b = this.mkPlayer(this.nextId++, BOT_NAMES[(this.nextId * 7) % BOT_NAMES.length], true); b.team = t; b.ready = true; this.players.set(b.id, b); n++; }
     }
-    this.state = 'match'; this.round = 0; this.score = [0, 0]; this.swapped = false;
+    this.state = 'match'; this.round = 0; this.score = [0, 0]; this.swapped = false; this.matchId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     for (const p of this.players.values()) { p.kills = p.deaths = p.pts = p.hs = 0; p.op = null; }
     this.broadcast({ t: 'match', map: this.mapId, name: this.world.meta.name });
     this.sendRoom();
@@ -132,12 +136,12 @@ export class Room {
     for (const p of this.players.values()) {
       const side = this.sideOf(p.team);
       if (p.op && OPERATORS[p.op].team !== side) p.op = null;
-      p.side = side; p.ready = !!p.bot; p.alive = false;
+      p.side = side; p.ready = !!p.bot; p.alive = false; p.rs = { k0: p.kills, h0: p.hs, marks: 0, rf: 0, act: 0 };
     }
     for (const p of this.players.values()) if (p.bot) p.op = null;
     this.setPhase('pick', RULES.pickTime);
     this.broadcast({ t: 'round', round: this.round, score: this.score, swapped: this.swapped, site: this.siteIdx, siteName: this.site.name, map: this.mapId });
-    this.broadcast({ t: 'picks', picks: [...this.players.values()].map(q => ({ id: q.id, op: q.op, side: q.side })) });
+    this.broadcast(this.picksMsg());
     // Spieler vorab platzieren
     this.spawnAll(true);
   }
@@ -177,7 +181,7 @@ export class Room {
         const free = opsOfTeam(side).filter(o => !list.some(q => q.op === o)); p.op = free[Math.floor(Math.random() * free.length)];
       }
     }
-    this.broadcast({ t: 'picks', picks: [...this.players.values()].map(q => ({ id: q.id, op: q.op, side: q.side })) });
+    this.broadcast(this.picksMsg());
     for (const p of this.players.values()) { this.applyLoadout(p); p.ready = false; }
     this.broadcast({ t: 'loadout' });
     this.setPhase('prep', RULES.prepTime);
@@ -194,6 +198,18 @@ export class Room {
     this.roundResult = { winSide, winTeam, reason };
     this.setPhase('roundend', RULES.endTime);
     this.broadcast({ t: 'roundend', winSide, winTeam, reason, score: this.score, players: this.scoreRows() });
+    this.awardRound(winSide);
+  }
+
+  // Belohnungen: ausschließlich hier aus dem autoritativen Rundenergebnis berechnet (der Client kann nichts melden)
+  awardRound(winSide) {
+    if (!hooks.award || this.solo && false) return;
+    for (const p of this.humans()) {
+      if (!p.acct || p.rs.act < 4) continue;                         // nur wer tatsächlich mitgespielt hat
+      const info = { won: p.side === winSide, kills: p.kills - p.rs.k0, heads: p.hs - p.rs.h0, marks: p.rs.marks, rf: p.rs.rf };
+      let r = null; try { r = hooks.award(p.acct, `${this.matchId}|${this.round}|${p.acct}`, info); } catch (e) { console.error('[award]', e); }
+      if (r) this.send(p, { t: 'award', ...r, won: info.won, kills: info.kills });
+    }
   }
   scoreRows() { return [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, side: p.side, op: p.op, k: p.kills, d: p.deaths, pts: p.pts, bot: p.bot, alive: p.alive })); }
 
@@ -269,6 +285,7 @@ export class Room {
     const fireBit = !!(b & 8), ads = !!(b & 16);
     p.ads = ads; p.sprinting = !!(b & 4) && (c.f || 0) > 0.1 && !ads;
     const inPick = this.phase === 'pick';
+    if (!isBot && (c.f || c.r || fireBit || p.device)) p.rs.act += dt;   // Teilnahme-Nachweis für Belohnungen
     if (p.device) {
       this.controlDevice(p, c, dt, b, fireBit);
     } else if (!inPick) {
@@ -421,6 +438,7 @@ export class Room {
       case 'g1': this.useGadget(p, p.g1, 1); break;
       case 'g2': this.useGadget(p, p.g2, 2); break;
       case 'melee': if (this.combatLive()) this.melee(p); break;
+      case 'emote': if (p.alive && !p.device && this.time >= (p.emoT || 0)) { p.emoT = this.time + 3; const it = p.sk && ITEM[p.sk.emote]; this.ev({ e: 'emo', p: p.id, a: (it && it.look && it.look.anim) || 'wave' }, null); } break;
       case 'use': this.useInteract(p); break;
       case 'device': this.toggleDevice(p); break;
       case 'ping': this.doPing(p); break;
@@ -479,7 +497,7 @@ export class Room {
     if (key !== p.buildKey) { p.buildKey = key; p.buildT = 0; }
     p.buildT += dt; p.bp = p.buildT / need; p.bk = kind;
     if (p.buildT >= need) {
-      if (kind === 'rf') { const e = { e: 'rf', id: W.units[hit.box.unit].id }; W.apply(e); this.ev(e, null); this.worldLog.push(e); p.rf--; }
+      if (kind === 'rf') { const e = { e: 'rf', id: W.units[hit.box.unit].id }; W.apply(e); this.ev(e, null); this.worldLog.push(e); p.rf--; p.rs.rf++; }
       else { const o = p._bo; const id = W.nextDyn++; const e = { e: 'bar', id, op: o.id, hp: 260 }; W.apply(e); this.ev(e, null); this.worldLog.push(e); p.barr--; }
       p.buildT = 0; p.buildKey = ''; p.bp = 0;
     }
@@ -748,7 +766,7 @@ export class Room {
       const h = rayAABB(dr.x, dr.y, dr.z, d[0], d[1], d[2], { x0: m.x - 0.45, x1: m.x + 0.45, y0: m.y, y1: m.y + 1.9, z0: m.z - 0.45, z1: m.z + 0.45 });
       if (h !== null && h < bt) { bt = h; best = q; }
     }
-    if (best) { this.marks[p.side].set(best.id, this.time + 11); this.ev({ e: 'mark', to: p.side, v: best.id }, q => q.side === p.side); p.pts += 10; }
+    if (best) { p.rs.marks++; this.marks[p.side].set(best.id, this.time + 11); this.ev({ e: 'mark', to: p.side, v: best.id }, q => q.side === p.side); p.pts += 10; }
   }
 
   updateCameras(dt) {
@@ -845,7 +863,7 @@ export class Room {
     const gl = [...this.gadgets.values()].map(g => ({ e: 'gad', id: g.id, type: g.type, x: r2(g.x), y: r2(g.y), z: r2(g.z), n: g.n || [0, 1, 0], side: g.side, owner: g.owner, yaw: g.yaw || 0 }));
     if (gl.length) this.send(p, { t: 'ev', e: gl });
     this.send(p, { t: 'phase', phase: this.phase, dur: this.phaseT, round: this.round, score: this.score });
-    this.send(p, { t: 'picks', picks: [...this.players.values()].map(q => ({ id: q.id, op: q.op, side: q.side })) });
+    this.send(p, this.picksMsg());
     if (this.phase !== 'pick') { this.applyLoadout(p); }
   }
 }

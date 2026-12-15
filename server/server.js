@@ -6,12 +6,17 @@ import { handleConnection } from './hub.js';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
+import { handleApi } from './api.js';
+import { hooks as hubHooks } from './hub.js';
+import { hooks as roomHooks } from './room.js';
+import * as eco from './economy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 3000;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const server = http.createServer((req, res) => {
+  if ((req.url || '').startsWith('/api/')) return handleApi(req, res);
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/' || url === '/index.html' || url === '/index.htm') url = '/client/index.html';
   else if (!/^\/(client|shared|three|server)\//.test(url) && fs.existsSync(path.join(ROOT, 'client', url))) url = '/client' + url;
@@ -20,7 +25,9 @@ const server = http.createServer((req, res) => {
   else if (url.startsWith('/client/') || url.startsWith('/shared/') || url.startsWith('/server/')) file = path.join(ROOT, url);
   else { url = '/client/index.html'; file = path.join(ROOT, url); }
   file = path.normalize(file);
-  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  // nur Spiel-Ordner ausliefern (verhindert Zugriff auf data/, .env usw. per ../)
+  const okDirs = ['client', 'shared', 'server'].map(d => path.join(ROOT, d) + path.sep).concat([path.join(ROOT, 'node_modules', 'three') + path.sep]);
+  if (!okDirs.some(d => file.startsWith(d))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('404'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -28,6 +35,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// Konto-System an Spiel-Server anbinden
+hubHooks.auth = token => eco.authToken(token);
+hubHooks.loadout = id => eco.loadoutById(id);
+roomHooks.award = (id, key, info) => eco.awardRound(id, key, info);
 const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 wss.on('connection', handleConnection);
 

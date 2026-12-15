@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { buildWeapon, solveArm, buildKnife, buildGadget, buildHand, buildLimb, fabric, paint } from './models.js';
 import { WEAPONS, OPERATORS } from '../shared/data.js';
+import { applyWeaponSkin, attachCharm, swingCharm } from './cosmetics.js';
+import { ITEM } from '../shared/shop.js';
 
 const V = () => new THREE.Vector3();
 const POS = { pistol: [0.09, -0.12, -0.38], smg: [0.11, -0.13, -0.32], ar: [0.11, -0.13, -0.36], lmg: [0.12, -0.15, -0.36], shotgun: [0.12, -0.13, -0.34], dmr: [0.12, -0.14, -0.34] };
@@ -28,15 +30,23 @@ export class ViewModel {
     this.p = { kick: 0, kickR: 0, swayX: 0, swayY: 0, bob: 0, ads: 0, sprint: 0, reload: 0, swap: 1, melee: 0, throwT: 0, lean: 0, crouch: 0, wall: 0 };
     this.flashT = 0; this.muzzleMesh = null; this.pos = V(); this.rot = V(); this.tmp = V(); this.reloadTotal = 1; this.swapT = 0; this.meleeT = 0; this.throwT = 0; this.meleeActive = false;
     this.visible = true; this._q = new THREE.Quaternion();
+    this.cos = { wskin: null, charm: null, cskin: null }; this.charm = null; this.skinSleeve = null;
   }
-  setOp(opId, side) { this.op = OPERATORS[opId]; this.sleeve.color.set(side === 0 ? 0x2b3340 : 0x3a342c); this.accent.color.set(side === 0 ? 0x38a8ff : 0xff7a30); }
+  // Kosmetik des eigenen Spielers: Waffen-Skin, Anhänger, Charakter-Skin (Ärmelfarbe)
+  setCosmetics(wskin, charm, cskin) {
+    const c = this.cos; if (c.wskin === wskin && c.charm === charm && c.cskin === cskin) return; c.wskin = wskin; c.charm = charm; c.cskin = cskin;
+    const L = cskin && cskin !== 'c_default' && ITEM[cskin] ? ITEM[cskin].look : null; this.skinSleeve = L ? L.suit : null; if (L) this.sleeve.color.set(L.suit);
+    this._applyCos();
+  }
+  _applyCos() { if (!this.weapon) return; applyWeaponSkin(this.weapon, this.cos.wskin); this.charm = attachCharm(this.weapon, this.cos.charm); }
+  setOp(opId, side) { this.op = OPERATORS[opId]; this.sleeve.color.set(this.skinSleeve != null ? this.skinSleeve : side === 0 ? 0x2b3340 : 0x3a342c); this.accent.color.set(side === 0 ? 0x38a8ff : 0xff7a30); }
   setWeapon(id) {
     if (this.weaponId === id) return; this.weaponId = id; if (this.weapon) this.rig.remove(this.weapon);
     const acc = new THREE.Color(this.op ? this.op.color : '#c0a060').getHex(); this.weapon = buildWeapon(id, acc); this.rig.add(this.weapon);
     this.weapon.traverse(o => { if (o.isMesh) o.castShadow = false; });
     const mz = this.weapon.getObjectByName('muzzle'); if (!this.muzzleMesh) { this.muzzleMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: this._flashTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); }
     mz.add(this.muzzleMesh); this.muzzleMesh.visible = false; this.muzzleMesh.rotation.set(0, 0, 0); this.muzzleMesh.position.z = -0.03;
-    this.swapT = 0.01; this.p.swap = 0;
+    this.swapT = 0.01; this.p.swap = 0; this._applyCos();
     // Linsen/Gläser der Optik: beim Zielen fast unsichtbar, sonst verschleiert die getönte Scheibe die Sicht
     this._glass = []; this.weapon.traverse(o => { if (o.isMesh && o.material && o.material.transparent && o.material.opacity < 0.5 && !this._glass.some(g => g.m === o.material)) this._glass.push({ m: o.material, o: o.material.opacity }); });
   }
@@ -93,6 +103,7 @@ export class ViewModel {
     if (kp > 0) { const k = Math.sin(kp * Math.PI); py -= 0.25 * k; rx -= 0.5 * k; }
     if (tp > 0) { const k = Math.sin(Math.min(1, tp * 1.2) * Math.PI); py -= 0.22 * k; pz += 0.1 * k; rx -= 0.35 * k; }
     this.rig.position.set(px, py, pz); this.rig.rotation.set(rx, ry, rz);
+    this._ct = (this._ct || 0) + dt; swingCharm(this.charm, this._ct, P.swayX * 2, P.swayY * 2, P.kick);
     // Magazin animieren (zentriertes Mesh: Basisposition merken)
     const mag = ud.mag; if (mag) { if (!mag.userData.base) mag.userData.base = mag.position.clone(); mag.position.copy(mag.userData.base); mag.position.y -= magOff * 0.25; mag.rotation.x = -magOff * 0.1; mag.visible = magOff < 0.98; }
     // Mündungsfeuer

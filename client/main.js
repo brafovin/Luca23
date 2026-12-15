@@ -5,6 +5,10 @@ import { Audio } from './audio.js';
 import { HUD, esc } from './hud.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
+import { Menu } from './menu.js';
+import { api } from './api.js';
+import { loginScreen } from './login.js';
+import { DEFAULT_EQUIP } from '../shared/shop.js';
 import { MAPS } from '../shared/maps.js';
 import { OPERATORS, TEAM_NAMES } from '../shared/data.js';
 
@@ -23,13 +27,13 @@ const net = {
   ws: null, q: [],
   local: false,
   connect() {
-    const onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; ui.menu(settings, mapList(), 'Verbindung getrennt'); } };
+    const onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; showMenu('Verbindung getrennt'); } };
     const goLocal = async () => { this.local = true; this.ws = await createLocalSocket(e => handle(JSON.parse(e.data)), onclose); };
     if (this.forceLocal) return goLocal();
     return new Promise((res, rej) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'; const ws = new WebSocket(`${proto}://${location.host}`); this.ws = ws;
       let opened = false;
-      ws.onopen = () => { opened = true; res(); };
+      ws.onopen = () => { opened = true; if (api.token) ws.send(JSON.stringify({ t: 'auth', token: api.token })); res(); };
       ws.onerror = () => { if (!opened) goLocal().then(res, rej); };
       ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (opened) onclose(); };
     });
@@ -40,27 +44,29 @@ const net = {
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
 
 const ui = new UI(root, {
-  save, apply: () => { gfx.applySettings(); audio.setVolume(settings.volume); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
-  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { ui.menu(settings, mapList(), e.message); } },
+  save, apply: () => { gfx.applySettings(); menu.lobby && menu.lobby.setQuality && menu.lobby.setQuality(settings.quality); audio.setVolume(settings.volume); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
+  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
 gfx.weatherOverride = settings.weather || new URLSearchParams(location.search).get('weather') || null;
 window.__game = game; window.__gfx = gfx; gfx.weather.onThunder = d => audio.thunder(d);
 
-let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '';
+let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '', autoPicked = false;
 
 // ---------------------------------------------------------------- Server-Nachrichten
 function handle(m) {
   switch (m.t) {
     case 'welcome': game.me.id = m.id; inRoom = true; break;
-    case 'error': ui.menu(settings, mapList(), m.msg); break;
+    case 'error': showMenu(m.msg); break;
+    case 'authed': if (!m.ok && api.token) { api.refresh(); } break;
+    case 'award': onAward(m); break;
     case 'room': {
       room = m; game.roster = new Map(m.players.map(p => [p.id, p]));
       if (m.state === 'lobby') { inMatch = false; ui.remove('menu'); renderLobby(); }
       break;
     }
     case 'match': {
-      inMatch = true; ui.clear(); hud.show(true); game.startMatch(m.map); document.getElementById('gl').style.display = 'block';
+      inMatch = true; ui.clear(); menu.hide(); if (menu.lobby) menu.lobby.show(false); hud.show(true); game.startMatch(m.map); document.getElementById('gl').style.display = 'block';
       break;
     }
     case 'round': {
@@ -73,7 +79,7 @@ function handle(m) {
     }
     case 'phase': {
       game.phase = m.phase; game.tl = m.dur; game.score = m.score;
-      if (m.phase === 'pick') { pickEnd = performance.now() + m.dur * 1000; updatePick(); document.exitPointerLock(); }
+      if (m.phase === 'pick') { autoPicked = false; pickEnd = performance.now() + m.dur * 1000; updatePick(); document.exitPointerLock(); }
       else {
         if (ui.screens.pick) { ui.remove('pick'); }
         if (m.phase === 'prep') { hud.say(game.side === 0 ? 'AUFKLÄRUNG' : 'VORBEREITUNG', game.side === 0 ? 'Drohnen einsetzen (Z) – Verteidiger markieren' : 'Wände verstärken (B) · Fenster barrikadieren', 3500); audio.horn(); ensureLock(); }
@@ -102,11 +108,12 @@ function renderLobby() {
   if (!room || room.state !== 'lobby' || inMatch) return;
   ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), leave, text => net.send({ t: 'chat', text }));
 }
-function leave() { net.ws.close(); game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; setTimeout(() => ui.menu(settings, mapList()), 100); }
+function leave() { net.ws.close(); game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; setTimeout(() => showMenu(), 100); }
 
 function updatePick() {
   if (game.phase !== 'pick' && !ui.screens.pick) return; if (game.phase !== 'pick') return;
   const mine = game.picks.get(game.me.id); if (!mine) return;
+  const pref = settings.prefOp && settings.prefOp[mine.side]; if (!mine.op && pref && !autoPicked && ![...game.picks.values()].some(p => p.side === mine.side && p.op === pref)) { autoPicked = true; net.send({ t: 'pick', op: pref }); }
   ui.pick(game, game.roster, mine.side, op => net.send({ t: 'pick', op }), () => { net.send({ t: 'ready' }); }, { round: game.round, map: game.mapName, site: game.siteName });
 }
 setInterval(() => { if (game.phase === 'pick') ui.pickTime((pickEnd - performance.now()) / 1000); }, 200);
@@ -133,6 +140,20 @@ function loop(now) {
   else { gfx.renderer.clear(); }
 }
 requestAnimationFrame(loop);
-ui.menu(settings, mapList());
+// ---------------------------------------------------------------- Menü / Konto
+const menu = new Menu(ui, { settings, save, maps: mapList(), net: (t, d) => ui.cb.net(t, d), settingsPanel: () => ui.settingsPanel(settings, true), loginScreen: () => openLogin(), onLogout: () => { sessionStorage.removeItem('fp_guest'); openLogin(); } });
+function showMenu(err) { if (inMatch) return; menu.show(err); }
+function openLogin() { menu.hide(); loginScreen(ui, { onDone: () => { net.ws && net.ws.readyState === 1 && api.token && net.send({ t: 'auth', token: api.token }); showMenu(); }, onGuest: () => { sessionStorage.setItem('fp_guest', '1'); showMenu(); } }); }
+function onAward(m) {
+  api.refresh();
+  let h = `<b>Runde ${m.won ? 'gewonnen' : 'beendet'}</b> · +${m.coins} Coins · +${m.xp} XP`; for (const l of m.levelUps || []) h += `<br>LEVEL ${l.level}! +${l.coins} Coins`;
+  menu.toast(h, 'good');
+}
+(async () => {
+  await api.detect(); if (api.available) await api.restore();
+  try { const { Lobby3D } = await import('./lobby3d.js'); const l = new Lobby3D(document.body); l.setQuality && l.setQuality(settings.quality); menu.setLobby(l); window.__lobby = l; } catch (e) { console.warn('3D-Lobby nicht verfügbar', e); }
+  if (api.available && !api.profile && !sessionStorage.getItem('fp_guest')) openLogin(); else showMenu();
+  menu.handlePayReturn();
+})();
 // Debug-Hook für Tests
 window.__fp = { net, handle, ui, hud, settings };

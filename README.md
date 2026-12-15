@@ -66,3 +66,23 @@ PBR-Materialien (Beton, Putz, Backstein, Holz, Metall, Glas, Stein; prozedurale 
 ## Hosting (Vercel / statisch)
 
 Vercel kann keine dauerhaften WebSocket-Server hosten. `vercel.json` baut deshalb per `scripts/build-static.mjs` ein statisches `public/`-Verzeichnis. Dort läuft die Server-Logik direkt im Browser (**nur Solo gegen Bots**). Für Mehrspieler muss `npm start` auf einem Host mit dauerhaftem Prozess laufen (z. B. eigener Server, Render, Fly.io). Mit `?local` in der URL erzwingt man den lokalen Modus auch lokal.
+
+## Konto, Shop, Battle Pass
+
+Mit `npm start` läuft ein Konto-System (Registrierung/Login im Spiel). Der Server speichert Coins, Level, Inventar, Ausrüstung, Missionen und Battle Pass dauerhaft in `data/db.json` (atomar geschrieben, nicht per HTTP erreichbar, per `FP_DB` verlegbar). Alles Maßgebliche passiert serverseitig: Preise, Quoten, Belohnungen. Der Client kann nur Anfragen stellen.
+
+- **Coins/XP:** nach jeder Runde aus dem autoritativen Rundenergebnis (Sieg 100, Niederlage 50 Coins; XP pro Runde/Abschuss), nur für Spieler, die mitgespielt haben; je Konto+Runde einmal, max. 12 belohnte Runden pro Match. Dazu tägliche Missionen, Herausforderungen und Levelaufstiege.
+- **Shop/Packs/Inventar:** `shared/shop.js` ist der Katalog (Skins, Outfits, Anhänger, Emotes, Packs mit offenen Wahrscheinlichkeiten). Jede Kauf-/Pack-Anfrage trägt eine ID (Doppelklick/Wiederholung bucht nie doppelt), Besitz wird serverseitig geprüft; Duplikate aus Packs werden zu Coins.
+- **Premium Battle Pass (3,00 €):** Zahlung über Stripe Checkout. Freischaltung nur nach serverseitig verifizierter Zahlung (Webhook mit Signaturprüfung und/oder Abfrage der Sitzung bei Stripe; Betrag, Währung, Produkt, Konto werden geprüft; idempotent).
+
+Umgebungsvariablen für echte Zahlungen (ohne sie bleibt der Pass gesperrt, „Zahlung nicht eingerichtet“):
+
+```bash
+STRIPE_SECRET_KEY=sk_live_...        # Stripe Secret Key
+STRIPE_WEBHOOK_SECRET=whsec_...      # Signing-Secret des Webhooks
+PUBLIC_URL=https://dein-spiel.de     # für die Rückkehr-URL nach der Zahlung
+```
+
+Im Stripe-Dashboard einen Webhook auf `https://dein-spiel.de/api/pay/webhook` für `checkout.session.completed` einrichten. Auf statischem Hosting (z. B. Vercel) gibt es keine Konten/Shop – dort läuft nur Solo gegen Bots.
+
+Prüfskripte: `node tools/economycheck.js` (Logik), `BASE=localhost:3000 node tools/awardcheck.js` (Ende-zu-Ende gegen laufenden Server mit `FP_DEBUG=1`).
