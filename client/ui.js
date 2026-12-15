@@ -5,7 +5,7 @@ import { el, esc } from './hud.js';
 export class UI {
   constructor(root, cb) {
     this.root = root; this.cb = cb; this.screens = {};
-    this.selMap = localStorage.getItem('fp_map') || 'villa';
+    this.selMap = localStorage.getItem('fp_map') || 'campus';
   }
   clear() { for (const k in this.screens) { this.screens[k].remove(); } this.screens = {}; }
   remove(name) { if (this.screens[name]) { this.screens[name].remove(); delete this.screens[name]; } }

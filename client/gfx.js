@@ -13,7 +13,7 @@ const NOPROP = new Set(['rail', 'wall', 'hedge']);
 
 // Sammelt statische Geometrie und fasst sie je Raumzelle und Material zu wenigen Meshes zusammen (Frustum-Culling + wenige Draw-Calls)
 class Merger {
-  constructor(cell = 18) { this.cell = cell; this.b = new Map(); }
+  constructor(cell = 34) { this.cell = cell; this.b = new Map(); }
   _norm(g) {
     for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') g.deleteAttribute(n);
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -23,7 +23,8 @@ class Merger {
   }
   addGeo(geo, mat, far = 100, shadow = true) {
     const g = this._norm(geo); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3());
-    const key = `${Math.floor(c.x / this.cell)}_${Math.floor(c.z / this.cell)}_${Math.floor(c.y / 3.2)}_${mat.uuid}_${far}_${shadow ? 1 : 0}`;
+    far = far <= 45 ? 45 : far <= 140 ? 100 : 220;
+    const key = `${Math.floor(c.x / this.cell)}_${Math.floor(c.z / this.cell)}_${mat.uuid}_${far}_${shadow ? 1 : 0}`;
     let e = this.b.get(key); if (!e) this.b.set(key, e = { mat, far, shadow, geos: [] }); e.geos.push(g);
   }
   addObject(obj, far = 100, shadow = true) {
@@ -84,7 +85,7 @@ export class Gfx {
     const sz = q === 'high' ? 4096 : 2048; this.shadowExt = q === 'high' ? 42 : 48;
     if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     const sc = this.sun.shadow.camera, e = this.shadowExt; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = 300; sc.updateProjectionMatrix();
-    this.usePost = q !== 'low'; this.postQ = null; this.resize();
+    this.farScale = q === 'low' ? 0.55 : q === 'med' ? 0.8 : 1; this.usePost = q !== 'low'; this.postQ = null; this.resize();
   }
   _pr() { const cap = this.q === 'low' ? 0.75 : this.q === 'med' ? 1 : 1.5; return Math.max(0.5, Math.min(devicePixelRatio, cap) * this.dynScale); }
   resize() {
@@ -95,7 +96,8 @@ export class Gfx {
   // Adaptive Auflösung für stabile Bildrate
   _adapt(dt) {
     if (dt > 1 / 38) { this._slow += dt; this._fast = 0; } else if (dt < 1 / 55) { this._fast += dt; this._slow = Math.max(0, this._slow - dt); } else { this._slow = 0; this._fast = 0; }
-    if (this._slow > 1.5 && this.dynScale > 0.55) { this.dynScale = Math.max(0.55, this.dynScale - 0.1); this._slow = 0; this.resize(); }
+    if (this._slow > 1.5 && this.dynScale <= 0.55 && this.farScale > 0.4) { this.farScale -= 0.1; this._slow = 0; }
+    else if (this._slow > 1.5 && this.dynScale > 0.55) { this.dynScale = Math.max(0.55, this.dynScale - 0.1); this._slow = 0; this.resize(); }
     else if (this._fast > 6 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this._fast = 0; this.resize(); }
   }
 
@@ -343,7 +345,7 @@ export class Gfx {
       for (const l of this.lamps) { const dy = Math.abs(l.y - pos.y), d = (l.x - pos.x) ** 2 + (l.z - pos.z) ** 2 + (dy > 2.2 ? dy * dy * 9 : dy * dy); if (d < 900) sel.push({ l, d }); }
       sel.sort((a, b) => a.d - b.d); this.lampSel = sel.slice(0, this.lampPool.length);
     }
-    this.lampPool.forEach((pl, i) => { const o = this.lampSel[i]; if (o) { const k = this.lampK?.[i] ?? 0; pl.position.set(o.l.x, o.l.y + 0.1, o.l.z); pl.color.set(o.l.color ?? 0xffe6c0); pl.intensity = (o.l.int ?? 1) * 26 * Math.min(1, 1.2 - o.d / 900); pl.distance = o.l.r + 4; pl.decay = 1.7; } else pl.intensity = 0; });
+    this.lampPool.forEach((pl, i) => { const o = this.lampSel[i]; if (o) { const k = this.lampK?.[i] ?? 0; pl.position.set(o.l.x, o.l.y - 0.4, o.l.z); pl.color.set(o.l.color ?? 0xffe6c0); pl.intensity = (o.l.int ?? 1) * 15 * Math.min(1, 1.2 - o.d / 900); pl.distance = o.l.r + 4; pl.decay = 1.7; } else pl.intensity = 0; });
   }
 
   // ------------------------------------------------------------ Decals & Partikel
@@ -446,7 +448,7 @@ export class Gfx {
     const cp = this.camera.position;
     this.weather.update(dt, cp, this.W);
     this._followSun(cp);
-    if (this.frame % 4 === 0) for (const m of this.propMeshes) { const c = m.geometry.boundingSphere; const dx = c.center.x - cp.x, dz = c.center.z - cp.z, r = m.userData.far + c.radius; m.visible = dx * dx + dz * dz < r * r; }
+    if (this.frame % 4 === 0) for (const m of this.propMeshes) { const c = m.geometry.boundingSphere; const dx = c.center.x - cp.x, dz = c.center.z - cp.z, r = m.userData.far * this.farScale + c.radius; m.visible = dx * dx + dz * dz < r * r; }
     this.updateParticles(dt);
     if (this.boomLight) { const b = this.boomLight; b.t -= dt; if (!this.bl) { this.bl = new THREE.PointLight(0xffa040, 0, 25, 2); this.scene.add(this.bl); } this.bl.position.set(b.x, b.y + 0.5, b.z); this.bl.color.set(b.color); this.bl.intensity = Math.max(0, b.t / 0.25) * b.i; if (b.t <= 0) this.boomLight = null; }
     if (this.usePost && this.post.composer) { this.post.setVm(!!this.vmVisible); this.post.render(dt); return; }

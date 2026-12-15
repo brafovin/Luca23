@@ -48,8 +48,13 @@ Jeder Operator hat eigene Primär- und Sekundärwaffe sowie zwei Gadgets.
 - **KESTREL VILLA** – zwei Etagen, Atrium, Garage
 - **DOCKSIDE DEPOT** – Lagerhalle, Mezzanine, Bürotrakt
 - **HELIX LAB** – Ringkorridor, Serverkern, zwei Treppenhäuser
+- **MERIDIAN CAMPUS** – 100×100 m: Hauptgebäude, zwei Flügel, Annex mit Vorstandssaal, Technikring mit Rechenzentrum, Brücke im OG, Parkplatz, Innenhöfe, 87 möblierte Räume, 3 Ziele
 
 Jede Map hat drei Zielbereiche, mehrere Eingänge und vier Überwachungskameras.
+
+## Grafik
+
+PBR-Materialien (Beton, Putz, Backstein, Holz, Metall, Glas, Stein; prozedurale Albedo-/Normal-/Roughness-Maps), Ambient Occlusion (GTAO), Bloom, SMAA/MSAA, dynamische Schatten, Lampenlicht pro Raum, Himmel mit Wolken, Wetter (Goldene Stunde, bewölkt, Regen, Gewitter, Nacht; je Map vorgegeben, in den Einstellungen wählbar), nasse Böden mit Reflexionen, detaillierte Möbel, Waffen und Charaktere. Die Bildrate wird über adaptive Auflösung und Sichtweite stabilisiert. Qualität „Hoch“ aktiviert Ambient Occlusion und MSAA.
 
 ## Technik
 

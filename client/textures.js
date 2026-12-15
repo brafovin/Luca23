@@ -22,7 +22,7 @@ function mixc(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) 
 const G = {
   concrete: (u, v) => {
     const m = fbm(u, v, 3, 5, 1), g = fbm(u, v, 64, 2, 9), pit = fbm(u, v, 48, 2, 5), cl = fbm(u, v, 8, 3, 33);
-    let k = 0.50 + (m - 0.5) * 0.34 + (g - 0.5) * 0.10 + (cl - 0.5) * 0.12;
+    let k = 0.58 + (m - 0.5) * 0.22 + (g - 0.5) * 0.08 + (cl - 0.5) * 0.08;
     const pitM = pit > 0.74 ? (pit - 0.74) * 5 : 0; k -= pitM * 0.25;
     // Schalungsfugen + Ankerlöcher
     const fx = Math.abs((u * 2 % 1) - 0.0), fy = Math.abs((v * 2 % 1) - 0.0); let seam = 0;
@@ -51,7 +51,7 @@ const G = {
   },
   stone: (u, v) => {
     const n = fbm(u, v, 6, 5, 3), s = fbm(u, v, 40, 2, 7), vein = Math.abs(fbm(u, v, 5, 4, 44) - 0.5);
-    const k = 0.62 + (n - 0.5) * 0.35 + (s - 0.5) * 0.08 - (vein < 0.02 ? 0.12 : 0);
+    const k = 0.66 + (n - 0.5) * 0.16 + (s - 0.5) * 0.06 - (vein < 0.012 ? 0.05 : 0);
     return { c: [k * 1.0, k * 0.98, k * 0.93], h: clamp01(0.5 + (n - 0.5) * 0.6 + (s - 0.5) * 0.3), r: 0.8 };
   },
   paving: (u, v) => { // Steinplatten mit Fugen

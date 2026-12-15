@@ -4,11 +4,11 @@ import { pbr, MATERIAL_DEFS } from './materials.js';
 
 // Presets: Sonne (Richtung = Elevation/Azimut, Farbe, Intensität), Himmelsfarben, Nebel, Belichtung, Regen
 export const PRESETS = {
-  golden: { name: 'Goldene Stunde', elev: 15, azim: -55, sunColor: 0xffb877, sunI: 3.6, sky: [0x315f9e, 0xe9b98a, 0xf4cf9a], cloud: 0.35, cloudDark: 0.15, stars: 0, hemi: [0xbad2f0, 0x6a5a48, 0.55], env: 0.55, fog: [0xd9b895, 0.0058], exposure: 1.05, rain: 0, wet: 0, bloom: 0.22 },
-  overcast: { name: 'Bewölkt', elev: 42, azim: -35, sunColor: 0xe4ecf4, sunI: 1.5, sky: [0x7b8794, 0xb7c0c8, 0xc9d0d6], cloud: 0.92, cloudDark: 0.5, stars: 0, hemi: [0xc8d4e0, 0x5a5c5e, 0.9], env: 0.7, fog: [0xaeb8c2, 0.0075], exposure: 1.1, rain: 0, wet: 0.15, bloom: 0.2 },
-  rain: { name: 'Regen', elev: 32, azim: -20, sunColor: 0xb8c8d8, sunI: 0.95, sky: [0x4c5663, 0x8b96a2, 0x99a3ad], cloud: 1.0, cloudDark: 0.85, stars: 0, hemi: [0x9fb0c2, 0x3c4146, 0.85], env: 0.6, fog: [0x78838e, 0.0125], exposure: 1.15, rain: 1, wet: 1, bloom: 0.25, lightning: 0.0 },
-  storm: { name: 'Gewitter', elev: 26, azim: -20, sunColor: 0x9fb0c4, sunI: 0.7, sky: [0x2c333d, 0x5d6772, 0x6a747f], cloud: 1.0, cloudDark: 1.0, stars: 0, hemi: [0x8499b0, 0x30353a, 0.75], env: 0.5, fog: [0x59636e, 0.016], exposure: 1.2, rain: 1.6, wet: 1, bloom: 0.28, lightning: 1 },
-  night: { name: 'Nacht', elev: 38, azim: 40, sunColor: 0x8aa6e6, sunI: 0.55, sky: [0x060b1c, 0x1c2a4a, 0x25365a], cloud: 0.4, cloudDark: 0.9, stars: 1, hemi: [0x3a4c78, 0x14161c, 0.55], env: 0.35, fog: [0x1b2540, 0.009], exposure: 1.35, rain: 0, wet: 0.4, bloom: 0.3 },
+  golden: { name: 'Goldene Stunde', elev: 15, azim: -55, sunColor: 0xffb877, sunI: 3.6, sky: [0x315f9e, 0xe9b98a, 0xf4cf9a], cloud: 0.35, cloudDark: 0.15, stars: 0, hemi: [0xbad2f0, 0x6a5a48, 0.55], env: 0.55, fog: [0xd9b895, 0.0058], exposure: 1.05, rain: 0, wet: 0, bloom: 0.14 },
+  overcast: { name: 'Bewölkt', elev: 42, azim: -35, sunColor: 0xe4ecf4, sunI: 1.5, sky: [0x7b8794, 0xb7c0c8, 0xc9d0d6], cloud: 0.92, cloudDark: 0.5, stars: 0, hemi: [0xc8d4e0, 0x5a5c5e, 0.9], env: 0.7, fog: [0xaeb8c2, 0.0075], exposure: 1.1, rain: 0, wet: 0.15, bloom: 0.12 },
+  rain: { name: 'Regen', elev: 32, azim: -20, sunColor: 0xb8c8d8, sunI: 0.95, sky: [0x4c5663, 0x8b96a2, 0x99a3ad], cloud: 1.0, cloudDark: 0.85, stars: 0, hemi: [0x9fb0c2, 0x3c4146, 0.85], env: 0.6, fog: [0x78838e, 0.0125], exposure: 1.15, rain: 1, wet: 1, bloom: 0.15, lightning: 0.0 },
+  storm: { name: 'Gewitter', elev: 26, azim: -20, sunColor: 0x9fb0c4, sunI: 0.7, sky: [0x2c333d, 0x5d6772, 0x6a747f], cloud: 1.0, cloudDark: 1.0, stars: 0, hemi: [0x8499b0, 0x30353a, 0.75], env: 0.5, fog: [0x59636e, 0.016], exposure: 1.2, rain: 1.6, wet: 1, bloom: 0.16, lightning: 1 },
+  night: { name: 'Nacht', elev: 38, azim: 40, sunColor: 0x8aa6e6, sunI: 0.55, sky: [0x060b1c, 0x1c2a4a, 0x25365a], cloud: 0.4, cloudDark: 0.9, stars: 1, hemi: [0x3a4c78, 0x14161c, 0.55], env: 0.35, fog: [0x1b2540, 0.009], exposure: 1.35, rain: 0, wet: 0.4, bloom: 0.2 },
 };
 export const MAP_WEATHER = { villa: 'golden', depot: 'overcast', lab: 'night', campus: 'rain' };
 const WET_MATS = ['asphalt', 'paving', 'concrete', 'concrete_dark', 'gravel', 'stone'];
@@ -122,7 +122,7 @@ export class Weather {
     this.dustMat.uniforms.time.value = this.time; this.dustMat.uniforms.cam.value.copy(camPos); this.dustMat.uniforms.alpha.value = this.indoor;
     this.gfx.rainOut = this.rain * out; this.gfx.rainIn = this.rain * this.indoor;
     // Innenräume: weniger Himmelslicht (Kontrast, Raumstimmung durch Lampen)
-    const hb = this.baseHemi * (1 - 0.55 * this.indoor); this.gfx.scene.environmentIntensity = this.preset.env * (1 - 0.6 * this.indoor);
+    const hb = this.baseHemi * (1 - 0.45 * this.indoor); this.gfx.scene.environmentIntensity = this.preset.env * (1 - 0.6 * this.indoor);
     // Blitze
     const p = this.preset; if (p && p.lightning) {
       this.nextBolt -= dt; if (this.nextBolt <= 0) { this.flashT = 0.35; this.nextBolt = 7 + Math.random() * 14; const dist = 0.4 + Math.random() * 2.5; setTimeout(() => this.onThunder && this.onThunder(dist), dist * 1000); this._double = Math.random() < 0.5; }

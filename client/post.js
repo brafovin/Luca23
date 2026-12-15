@@ -28,7 +28,7 @@ export class Post {
       this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       this.ao.blendIntensity = 0.95; c.addPass(this.ao);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w * pr / 2, h * pr / 2), this.bloomStrength, 0.4, 1.0); c.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w * pr / 2, h * pr / 2), this.bloomStrength, 0.3, 1.1); c.addPass(this.bloom);
     // Ego-Waffe in zweiter Szene (Tiefe löschen), nach AO damit sie nicht verdunkelt wird
     const vm = new RenderPass(this.vmScene, this.vmCamera); vm.clear = false; vm.clearDepth = true; this.vmPass = vm; c.addPass(vm);
     c.addPass(new OutputPass());
