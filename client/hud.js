@@ -21,7 +21,7 @@ export class HUD {
       <div class="dmgring" id="dmg" style="position:absolute"></div>
       <div class="prompt hidden" id="prompt"></div>
       <div class="prog hidden" id="prog"><i id="progi"></i></div>
-      <div class="warm hidden" id="warm"><small>RUNDE STARTET IN</small><b id="warmn">15</b></div>
+      <div class="warm hidden" id="warm"><small>RUNDE STARTET IN</small><b id="warmn">15</b><small>GEBÄUDE GESPERRT</small></div>
       <div class="banner hidden" id="banner"></div>
       <div class="chatbox" id="chatbox"></div>
       <div class="devov hidden" id="devov"></div><div class="jam hidden" id="jam"></div>

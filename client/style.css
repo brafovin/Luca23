@@ -159,8 +159,16 @@ select option { background:#10151c; }
 .loading { font-size:20px; letter-spacing:.4em; color:var(--acc); }
 
 /* Vorbereitungsphase: großer Countdown */
-.warm { left:50%; top:20%; transform:translateX(-50%); text-align:center; text-shadow:0 0 30px #000; pointer-events:none; }
+.warm { left:50%; top:22%; transform:translateX(-50%); text-align:center; text-shadow:0 0 30px #000; pointer-events:none; }
 .warm b { display:block; font-size:clamp(64px,9vw,128px); line-height:1; font-weight:800; color:var(--acc); font-variant-numeric:tabular-nums; letter-spacing:.04em; }
 .warm small { display:block; white-space:nowrap; font-size:clamp(11px,1.1vw,15px); letter-spacing:.38em; color:#cfd8e2; font-weight:600; }
 .warm.low b { color:#ff5d4a; animation:warmpulse 1s ease-in-out infinite; }
 @keyframes warmpulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.12); } }
+
+/* Gruppen-Lobby: bei kleinen Fenstern scrollbar statt oben/unten abgeschnitten */
+.screen { overflow-y:auto; }
+.screen > .card { margin:auto; }
+.lobby .code { letter-spacing:.3em; color:var(--acc); }
+.mini { padding:3px 9px; font-size:11px; letter-spacing:.08em; margin-left:6px; vertical-align:middle; }
+.slot em .mini { margin-left:4px; }
+@media (max-height:760px) { .lobby { padding:16px; } .lobby h2 { font-size:22px; } .teams { margin:10px 0; gap:12px; } .slot { padding:6px 10px; margin-bottom:4px; font-size:13px; } .mapcard { padding:8px 10px; } }

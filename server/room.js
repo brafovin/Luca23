@@ -13,11 +13,12 @@ const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), 
 
 // Vom Server gesetzt (Konto-System): (acctId, key, info) => Belohnung | null. Fehlt im Browser-Solo-Modus.
 export const hooks = { award: null, match: null };
+const MM_WAIT = 12, MM_MIN_LEFT = 4;   // Matchmaking: Start nach 12 s (oder sofort bei voller Lobby); neue Spieler verkürzen nicht unter 4 s
 const WARM_ACTIONS = new Set(['reload', 'w0', 'w1', 'emote', 'use', 'ping']);
 
 export class Room {
   constructor(code, onEmpty) {
-    this.code = code; this.onEmpty = onEmpty;
+    this.code = code; this.onEmpty = onEmpty; this.kind = 'group'; this.mmT = 0; this._mmSec = -1;
     this.players = new Map(); this.nextId = 1; this.host = null;
     this.state = 'lobby'; this.mapId = 'villa'; this.world = null;
     this.phase = 'lobby'; this.phaseT = 0; this.round = 0; this.swapped = false; this.score = [0, 0];
@@ -34,12 +35,24 @@ export class Room {
   send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
   broadcast(msg, filter) { const s = JSON.stringify(msg); for (const p of this.players.values()) if (!p.bot && p.ws.readyState === 1 && (!filter || filter(p))) p.ws.send(s); }
 
+  // Leere Zeichenkette = Beitritt möglich, sonst der Grund (wird dem Spieler angezeigt)
+  joinError() {
+    if (this.state === 'lobby') {
+      const n = [0, 0]; for (const q of this.players.values()) n[q.team]++;
+      if (this.humans().length >= 10 || (n[0] >= 5 && n[1] >= 5)) return 'Die Gruppe ist voll (max. 10 Spieler).';
+      return '';
+    }
+    return [...this.players.values()].some(q => q.bot) ? '' : 'Das Match läuft bereits und ist voll.';
+  }
+
   addHuman(ws, name) {
     const id = this.nextId++;
     const p = this.mkPlayer(id, name, false); p.ws = ws; ws.pid = id;
     // Team: weniger besetztes Team
     const cnt = [0, 0]; for (const q of this.players.values()) if (!q.bot || this.state === 'lobby') cnt[q.team]++;
-    p.team = cnt[0] <= cnt[1] ? 0 : 1;
+    // Gruppen (Freunde) starten im selben Team (Team A, bis es voll ist); Matchmaking verteilt ausgeglichen
+    p.team = cnt[0] >= 5 ? 1 : cnt[1] >= 5 ? 0 : (this.kind === 'group' && this.state === 'lobby') ? 0 : cnt[0] <= cnt[1] ? 0 : 1;
+    if (this.kind === 'mm' && this.state === 'lobby') this.mmT = this.mmT > 0 ? Math.max(this.mmT, MM_MIN_LEFT) : MM_WAIT;
     if (this.state === 'match') {
       // Drop-in: ersetzt einen Bot im kleineren Team
       const cand = [...this.players.values()].filter(q => q.bot);
@@ -76,7 +89,7 @@ export class Room {
   destroy() { clearInterval(this.interval); this.onEmpty && this.onEmpty(this); }
 
   roomInfo() {
-    return { t: 'room', code: this.code, host: this.host, map: this.mapId, state: this.state,
+    return { t: 'room', code: this.code, host: this.host, map: this.mapId, state: this.state, kind: this.kind, mmT: this.kind === 'mm' && this.state === 'lobby' && this.mmT > 0 ? Math.max(0, Math.ceil(this.mmT)) : -1,
       maps: MAP_IDS.map(id => ({ id, name: World.nameOf(id) })),
       players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, op: p.op, ready: p.ready, k: p.kills, d: p.deaths, pts: p.pts })) };
   }
@@ -85,8 +98,10 @@ export class Room {
   onMessage(p, m) {
     switch (m.t) {
       case 'in': { if (Array.isArray(m.c)) for (const c of m.c.slice(0, 12)) p.cmds.push(c); if (p.cmds.length > 40) p.cmds.splice(0, p.cmds.length - 40); break; }
-      case 'team': if (this.state === 'lobby') { const n = [...this.players.values()].filter(q => q.team === m.team && q.id !== p.id).length; if (n < 5) { p.team = m.team === 1 ? 1 : 0; this.sendRoom(); } } break;
-      case 'map': if (this.state === 'lobby' && p.id === this.host && MAP_IDS.includes(m.map)) { this.mapId = m.map; this.sendRoom(); } break;
+      case 'team': if (this.state === 'lobby') { const team = m.team === 1 ? 1 : 0; const n = [...this.players.values()].filter(q => q.team === team && q.id !== p.id).length; if (n < 5 && p.team !== team) { p.team = team; this.sendRoom(); } } break;
+      case 'kick': if (this.state === 'lobby' && p.id === this.host) { const t = this.players.get(+m.id); if (t && !t.bot && t.id !== p.id) { this.send(t, { t: 'kicked' }); if (t.ws) t.ws.room = null; this.players.delete(t.id); this.sendRoom(); } } break;
+      case 'host': if (this.state === 'lobby' && p.id === this.host) { const t = this.players.get(+m.id); if (t && !t.bot && t.id !== p.id) { this.host = t.id; this.sendRoom(); } } break;
+      case 'map': if (this.state === 'lobby' && p.id === this.host && MAP_IDS.includes(m.map) && m.map !== this.mapId) { this.mapId = m.map; this.sendRoom(); } break;
       case 'start': if (this.state === 'lobby' && p.id === this.host) this.startMatch(); break;
       case 'pick': this.pickOp(p, m.op); break;
       case 'ready': if (this.phase === 'pick') { p.ready = true; if (this.humans().every(h => h.ready)) this.phaseT = Math.min(this.phaseT, 0.3); } break;
@@ -125,6 +140,7 @@ export class Room {
     // Bots entfernen, zurück in die Lobby
     for (const p of [...this.players.values()]) { if (p.bot) this.players.delete(p.id); else { p.ready = false; p.op = null; p.alive = false; } }
     this.state = 'lobby'; this.phase = 'lobby'; this.gadgets.clear(); this.projs.length = 0;
+    if (this.kind === 'mm') { this.kind = 'group'; this.mmT = 0; }   // nach dem Match bleibt die Runde als Gruppe zusammen (kein automatischer Neustart)
     if (!this.humans().length) return this.destroy();
     this.sendRoom();
   }
@@ -144,7 +160,6 @@ export class Room {
     }
     for (const p of this.players.values()) if (p.bot) p.op = null;
     this.broadcast({ t: 'round', round: this.round, score: this.score, swapped: this.swapped, site: this.siteIdx, siteName: this.site.name, map: this.mapId });
-    if (this.round === 1) return this.beginWarm();
     this.enterPick();
   }
 
@@ -155,10 +170,11 @@ export class Room {
     this.spawnAll(true);
   }
 
-  // Vorbereitungsphase (15 s, serverseitig): alle Spieler laufen frei im Freien, alle Gebäudeeingänge sind gesperrt,
-  // Waffen und Schaden sind aus. Danach folgt die normale Runde (Operator-Wahl → Aufklärung → Kampf).
+  // Vorbereitungsphase (15 s, serverseitig) – die einzige Phase zwischen Operator-Wahl und Kampfrunde:
+  // alle Spieler laufen frei im Freien, alle Gebäudeeingänge sind gesperrt, Waffen und Schaden sind aus.
+  // Danach beginnt sofort die Kampfrunde (Bewegung bleibt bis zum Rundenende frei).
   beginWarm() {
-    this.assignOps();
+    this.assignOps();                                  // nicht gewählte Operatoren zuteilen (Bots + untätige Spieler)
     this.broadcast(this.picksMsg());
     const sp = this.world.meta.attackerSpawns, all = [...this.players.values()];
     all.forEach((p, i) => {
@@ -173,8 +189,11 @@ export class Room {
 
   endWarm() {
     this.setGates(false);
-    for (const p of this.players.values()) { p.op = null; p.ready = !!p.bot; p.alive = false; p.device = null; p.drone = null; p.fireHeld = false; p.cmds = []; }
-    this.enterPick();
+    this.spawnAll(false);                              // Angreifer an ihre Startpunkte, Verteidiger ins Gebäude
+    for (const p of this.players.values()) { this.applyLoadout(p); p.ready = false; p.cmds = []; }
+    this.broadcast({ t: 'loadout' });
+    for (const p of this.players.values()) if (p.bot) p.ai.onPrep(this, p);   // Bots (Verteidiger) verstärken automatisch
+    this.beginAction();
   }
 
   // Eingänge sperren/freigeben. Das Ereignis geht an alle Clients; im Weltprotokoll bleibt nur der aktuelle Zustand,
@@ -222,17 +241,6 @@ export class Room {
     } else p.drone = null;
   }
 
-  beginPrep() {
-    // Nicht gewählte Operatoren zuteilen (Bots + untätige Spieler)
-    this.assignOps();
-    this.broadcast(this.picksMsg());
-    for (const p of this.players.values()) { this.applyLoadout(p); p.ready = false; }
-    this.broadcast({ t: 'loadout' });
-    this.setPhase('prep', RULES.prepTime);
-    // Bots (Verteidiger) bauen automatisch
-    for (const p of this.players.values()) if (p.bot) p.ai.onPrep(this, p);
-  }
-
   beginAction() { this.setPhase('action', RULES.actionTime); }
 
   endRound(winSide, reason) {
@@ -259,7 +267,7 @@ export class Room {
   scoreRows() { return [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, side: p.side, op: p.op, k: p.kills, d: p.deaths, pts: p.pts, bot: p.bot, alive: p.alive })); }
 
   checkRoundEnd() {
-    if (this.phase !== 'action' && this.phase !== 'prep') return;
+    if (this.phase !== 'action') return;
     const alive = [0, 0]; for (const p of this.players.values()) if (p.alive) alive[p.side]++;
     if (this.phase === 'action') {
       if (!alive[TEAM_DEF]) return this.endRound(TEAM_ATK, 'Alle Verteidiger ausgeschaltet');
@@ -270,14 +278,18 @@ export class Room {
   // ------------------------------------------------------------------ Tick
   tick(dt) {
     const now = Date.now(); const real = Math.min(0.1, (now - this.lastTick) / 1000); this.lastTick = now;
+    if (this.state === 'lobby' && this.kind === 'mm' && this.humans().length) {   // Matchmaking-Lobby: Countdown, dann Start (Rest füllen Bots)
+      this.mmT -= dt; const sec = Math.max(0, Math.ceil(this.mmT));
+      if (sec !== this._mmSec) { this._mmSec = sec; this.sendRoom(); }
+      if (this.mmT <= 0 || this.humans().length >= 10) { this.mmT = 0; this.startMatch(); }
+    }
     if (this.state !== 'match') { return; }
     this.time += dt;
     // Phasen
     this.phaseT -= dt;
     if (this.phaseT <= 0) {
-      if (this.phase === 'warm') this.endWarm();
-      else if (this.phase === 'pick') this.beginPrep();
-      else if (this.phase === 'prep') this.beginAction();
+      if (this.phase === 'pick') this.beginWarm();
+      else if (this.phase === 'warm') this.endWarm();
       else if (this.phase === 'action') this.endRound(TEAM_DEF, 'Zeit abgelaufen');
       else if (this.phase === 'roundend') {
         const need = RULES.roundsToWin;
@@ -286,6 +298,7 @@ export class Room {
       }
     }
     // Spieler
+    this.pathBudget = 1;   // Wegsuchen pro Tick (siehe bot.js)
     for (const p of this.players.values()) {
       p.budget = Math.min(0.5, p.budget + real);
       if (p.bot) { if (p.alive && this.phase !== 'warm') this.botTick(p, dt); }
@@ -322,7 +335,7 @@ export class Room {
   // Waffen, Nahkampf, Wurf-/Kampfgadgets und jeglicher Schaden sind nur in der Kampfrunde aktiv.
   combatLive() { return this.phase === 'action'; }
 
-  frozen(p) { return this.phase === 'pick' || this.phase === 'roundend' && false || (this.phase === 'prep' && p.side === TEAM_ATK); }
+  frozen() { return this.phase === 'pick'; }
 
   applyCmd(p, c, isBot) {
     const dt = c.dt; p.clock += dt;
@@ -337,7 +350,6 @@ export class Room {
     } else if (!inPick) {
       const op = OPERATORS[p.op]; const wdef = WEAPONS[p.weapons[p.cur].id];
       let mul = moveMul(p.op, p.weapons[p.cur].id); void op; void wdef;
-      if (this.phase === 'prep' && p.side === TEAM_ATK) mul = 0;
       const prevY = p.ms.y;
       stepPlayer(this.world, p.ms, { f: c.f, r: c.r, yaw: p.yaw, jump: b & 1, crouch: b & 2, sprint: b & 4, ads, dt }, mul);
       void prevY;
@@ -347,7 +359,7 @@ export class Room {
       else { p.fireHeld = false; p.firing = 0; p.bloom = 0; }
       // Vorbereitungsphase: nur nicht-schädliche Aktionen (Waffenwechsel, Nachladen, Türen, Drohne/Kamera, Ping, Verstärken, Gadget-Platzierung)
       for (const a of acts) this.handleAction(p, a);
-      if (this.phase === 'action' || this.phase === 'prep') this.handleBuild(p, !!(b & 32), dt);
+      if (this.phase === 'action') this.handleBuild(p, !!(b & 32), dt);
     }
     p.ms.slow = 1;
   }
@@ -535,7 +547,7 @@ export class Room {
     const W = this.world, d = fwd(p.yaw, p.pitch), oy = this.eye(p);
     let key = '', kind = '', need = 0;
     const hit = W.raycast(p.ms.x, oy, p.ms.z, d[0], d[1], d[2], 3.0, b => b.k === 'glass');
-    if (hit && hit.box.k === 'panel' && this.phase === 'prep' && p.rf > 0 && !W.units[hit.box.unit].rf) { key = 'u' + hit.box.unit; kind = 'rf'; need = 2.3; }
+    if (hit && hit.box.k === 'panel' && this.phase === 'action' && p.rf > 0 && !W.units[hit.box.unit].rf) { key = 'u' + hit.box.unit; kind = 'rf'; need = 2.3; }
     else {
       const o = this.openingNear(p, 2.6);
       if (o && !o.barr && p.barr > 0 && !o.destroyed && !(o.t === 'window' && false)) { key = 'o' + o.id; kind = 'bar'; need = 1.5; p._bo = o; }
@@ -818,7 +830,7 @@ export class Room {
 
   updateCameras(dt) {
     this._camT = (this._camT || 0) + dt; if (this._camT < 0.25) return; this._camT = 0;
-    const T = this.time; if (this.phase !== 'action' && this.phase !== 'prep') return;
+    const T = this.time; if (this.phase !== 'action') return;
     for (const c of this.cams()) {
       if (c.dead || (c.dis && c.dis > T)) continue;
       const f = fwd(c.vy, c.vp);

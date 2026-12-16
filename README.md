@@ -26,17 +26,28 @@ Mehrspieler: Raum erstellen und den Code weitergeben, oder „Schnellspiel“. �
 Leere Plätze füllen Bots; Spieler können jederzeit einen Bot ersetzen.
 
 
-## Vorbereitungsphase (15 Sekunden)
+## Rundenablauf und Vorbereitungsphase (15 Sekunden)
 
-Beim Start eines Matches beginnt sofort eine Vorbereitungsphase von genau 15 Sekunden (`RULES.warmTime` in `shared/data.js`):
+Jede Runde läuft in genau drei Phasen, alle vom Server gesteuert (`Room.tick`, Phasenzeiten in `RULES`, `shared/data.js`):
 
-- Alle Spieler (und Bots) stehen im Freien und können sich frei bewegen und springen.
-- Alle Gebäudeeingänge sind gesperrt. Das erledigt der Server: `World._buildGates()` legt in jedem Durchgang zwischen Außenbereich und überdachtem Gebäude eine Sperre an; `{ e: 'gt', on }` schaltet alle gleichzeitig. Die Spielerbewegung (Server und Client-Vorhersage) nutzt dieselbe Kollision. Auf dem Bildschirm sieht man gestreifte „GESPERRT“-Absperrungen.
-- Waffen, Schaden, Gadgets und Geräte sind in dieser Phase aus (serverseitig).
-- Der Countdown (15 → 0) wird vom Server geführt und mit jedem Snapshot gesendet, deshalb ist er für alle synchron. Wer später beitritt, bekommt die verbleibende Zeit und die Sperren.
-- Danach geben die Server die Gebäude frei, und die normale Runde beginnt (Operator-Wahl → Aufklärung/Verstärken → Kampf).
+1. **Operator-Auswahl** (`pickTime`, 14 s, Pause für alle bis zum Klick auf „Bereit“ oder Ablauf)
+2. **Vorbereitung** (`warmTime`, genau 15 s): alle Spieler (und Bots) stehen im Freien und können sich frei bewegen und springen. Alle Gebäudeeingänge sind gesperrt, Waffen, Schaden, Gadgets und Geräte sind aus.
+3. **Kampfrunde** (`actionTime`, 180 s): sofort nach der Vorbereitung. Gebäude sind frei, die Bewegung bleibt bis zum Rundenende frei. Verteidiger verstärken Wände jetzt in der Kampfrunde (`B`), Angreifer starten Drohnen mit `Z`.
+
+Es gibt keine zweite Vorbereitungsphase und keinen weiteren Countdown danach. Der Server schickt die Restzeit mit jedem Snapshot, deshalb ist der Countdown für alle synchron; wer später beitritt, bekommt die verbleibende Zeit und die Sperren.
+
+Eingangssperren: `World._buildGates()` legt in jedem Durchgang zwischen Außenbereich und überdachtem Gebäude eine Sperre an, `{ e: 'gt', on }` schaltet alle gleichzeitig (Server und Client nutzen dieselbe Kollision). Am Ende der Vorbereitung gehen die Angreifer an ihre Startpunkte, die Verteidiger ins Gebäude.
 
 Test: `PORT=3300 FP_DEBUG=1 node server/server.js`, dann `URL=ws://localhost:3300 node tools/warmcheck.js [karte]`.
+
+## Gruppen und Matchmaking
+
+- **Gruppe erstellen**: eigener, eindeutiger 4-stelliger Code (ohne verwechselbare Zeichen 0/O/1/I). Freunde treten über „Gruppe beitreten“ bei (Groß-/Kleinschreibung egal). Freunde landen standardmäßig im selben Team.
+- **Gruppenleiter** wählt Karte und startet; er kann Mitglieder entfernen (✕) und die Leitung übergeben (★). Teamwechsel kann jeder. Maximal 10 Spieler, 5 pro Team; verlässt der Leiter die Gruppe, übernimmt ein anderes Mitglied. Beim Start gelangen alle Mitglieder gemeinsam ins Match, freie Plätze füllen Bots auf.
+- **Matchmaking**: öffentliche Suchlobbys (nie private Gruppen). Es startet nach 12 s automatisch oder sofort bei voller Lobby. Nach dem Match bleiben die Spieler als Gruppe zusammen.
+- Schutz: Doppelklick-/Spam-Sperre beim Erstellen/Beitreten, ein Spieler ist nie in zwei Räumen, höchstens 300 gleichzeitige Räume. Solo-Räume sind nicht per Code beitretbar.
+
+Test: `URL=ws://localhost:3300 node tools/groupcheck.js`.
 
 ## Spielprinzip
 

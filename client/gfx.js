@@ -73,7 +73,7 @@ export class Gfx {
     this.dyn = new THREE.Group(); this.scene.add(this.dyn);
     this.weather = new Weather(this); this.weather.apply('overcast');
     this.post = new Post(this.renderer, this.scene, this.camera, this.vmScene, this.vmCamera);
-    import('./props.js').then(m => { this.buildProp = m.buildProp; }).catch(() => { this.buildProp = null; });
+    import('./props.js').then(m => { this.buildProp = m.buildProp; this._setPropDetail = m.setPropDetail; m.setPropDetail(this._pd ?? 1); }).catch(() => { this.buildProp = null; });
     this.geoBox = new THREE.BoxGeometry(1, 1, 1);
     this.pending = new Set(); this.tmpM = new THREE.Matrix4(); this.zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
     this.decals = []; this.decalIdx = 0; this.decalGroup = new THREE.Group(); this.scene.add(this.decalGroup);
@@ -83,25 +83,30 @@ export class Gfx {
   }
 
   applySettings() {
-    const q = this.settings.quality; this.q = q; this.dynScale = 1; this._slow = 0; this._fast = 0;
+    const q = this.settings.quality; this.q = q; this.dynScale = 1; this._pd = q === 'high' ? 2 : q === 'med' ? 1 : 0; this._setPropDetail && this._setPropDetail(this._pd); this._slow = 0; this._fast = 0;
     this.renderer.shadowMap.enabled = q !== 'low'; this.sun.castShadow = q !== 'low';
     const sz = q === 'high' ? 4096 : 2048; this.shadowExt = q === 'high' ? 42 : 48;
     if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     const sc = this.sun.shadow.camera, e = this.shadowExt; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = 300; sc.updateProjectionMatrix();
-    this.farScale = q === 'low' ? 0.55 : q === 'med' ? 0.8 : 1; this.usePost = q !== 'low'; this.postQ = null; this.resize();
+    this.farBase = this.farScale = q === 'low' ? 0.55 : q === 'med' ? 0.8 : 1; this.usePost = q !== 'low'; this.postQ = null; this.resize();
   }
-  _pr() { const cap = this.q === 'low' ? 0.75 : this.q === 'med' ? 1 : 1.5; return Math.max(0.5, Math.min(devicePixelRatio, cap) * this.dynScale); }
+  // Render-Auflösung: folgt der echten Bildschirmauflösung (devicePixelRatio) bis zu einer Obergrenze je Qualitätsstufe.
+  // (Früher war „Mittel“ auf 1,0 gedeckelt und „Niedrig“ auf 0,75 – auf HiDPI-Bildschirmen wurde so mit halber Auflösung gerendert = verpixelt.)
+  _pr() { const cap = this.q === 'low' ? 1 : this.q === 'med' ? 1.5 : 2; return Math.max(0.6, Math.min(devicePixelRatio || 1, cap) * this.dynScale); }
   resize() {
     const w = innerWidth, h = innerHeight, pr = this._pr(); this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.vmCamera.aspect = w / h; this.camera.updateProjectionMatrix(); this.vmCamera.updateProjectionMatrix();
     if (this.usePost) { if (this.postQ !== this.q) { this.post.build(this.q, w, h, pr); this.postQ = this.q; } else this.post.setSize(w, h, pr); }
   }
   // Adaptive Auflösung für stabile Bildrate
+  // Dynamische Auflösung nur bei dauerhaft niedriger Bildrate (< 40 FPS über 2 s) und nie unter 75 % – vorher schon bei < 48 FPS bis auf 55 %,
+  // wodurch das Bild schon bei kleinen Schwankungen sichtbar weich/verpixelt wurde. Zuerst sinkt die Sichtweite kleiner Objekte, dann die Auflösung.
   _adapt(dt) {
-    if (dt > 1 / 48) { this._slow += dt; this._fast = 0; } else if (dt < 1 / 55) { this._fast += dt; this._slow = Math.max(0, this._slow - dt); } else { this._slow = 0; this._fast = 0; }
-    if (this._slow > 1.5 && this.dynScale <= 0.55 && this.farScale > 0.4) { this.farScale -= 0.1; this._slow = 0; }
-    else if (this._slow > 1.5 && this.dynScale > 0.55) { this.dynScale = Math.max(0.55, this.dynScale - 0.1); this._slow = 0; this.resize(); }
-    else if (this._fast > 6 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this._fast = 0; this.resize(); }
+    if (dt > 1 / 40) { this._slow += dt; this._fast = 0; } else if (dt < 1 / 52) { this._fast += dt; this._slow = Math.max(0, this._slow - dt); } else { this._slow = Math.max(0, this._slow - dt * 0.5); this._fast = 0; }
+    if (this._slow > 2 && this.farScale > 0.5) { this.farScale -= 0.1; this._slow = 0; }
+    else if (this._slow > 2 && this.dynScale > 0.75) { this.dynScale = Math.max(0.75, this.dynScale - 0.1); this._slow = 0; this.resize(); }
+    else if (this._fast > 4 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this._fast = 0; this.resize(); }
+    else if (this._fast > 8 && this.farScale < this.farBase) { this.farScale = Math.min(this.farBase, this.farScale + 0.1); this._fast = 0; }
   }
 
   mat(key) { return pbr(key); }

@@ -91,7 +91,7 @@ export class Lobby3D {
   }
 
   setQuality(q) {
-    this.q = q; const pr = Math.min(devicePixelRatio || 1, q === 'low' ? 0.8 : q === 'med' ? 1.25 : 2); this.renderer.setPixelRatio(pr);
+    this.q = q; const pr = Math.min(devicePixelRatio || 1, q === 'low' ? 1 : q === 'med' ? 1.5 : 2); this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = q !== 'low'; this.key.castShadow = q !== 'low'; this.key.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024); if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; }
     this.useBloom = q !== 'low'; this.composer = null; this.resize();
   }

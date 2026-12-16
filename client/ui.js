@@ -44,23 +44,30 @@ export class UI {
     n.querySelector('#set').onclick = () => this.settingsPanel(settings, true);
   }
 
-  lobby(room, me, onTeam, onMap, onStart, onLeave, chat) {
-    const isHost = room.host === me; const mk = t => { const pl = room.players.filter(p => p.team === t); let h = pl.map(p => `<div class="slot ${p.id === me ? 'me' : ''}"><span>${esc(p.name)}${p.id === room.host ? ' ★' : ''}</span><em>${p.id === me ? 'DU' : ''}</em></div>`).join(''); for (let i = pl.length; i < 5; i++) h += '<div class="slot empty"><span>Bot (füllt auf)</span></div>'; return h; };
+  lobby(room, me, onTeam, onMap, onStart, onLeave, chat, x = {}) {
+    const isHost = room.host === me; const mm = room.kind === 'mm';
+    const mk = t => { const pl = room.players.filter(p => p.team === t); let h = pl.map(p => `<div class="slot ${p.id === me ? 'me' : ''}"><span>${esc(p.name)}${p.id === room.host ? ' ★' : ''}</span><em>${p.id === me ? 'DU' : (isHost && !p.bot ? `<button class="mini" data-host="${p.id}" title="Leitung übergeben">★</button><button class="mini" data-kick="${p.id}" title="Aus der Gruppe entfernen">✕</button>` : '')}</em></div>`).join(''); for (let i = pl.length; i < 5; i++) h += '<div class="slot empty"><span>Bot (füllt auf)</span></div>'; return h; };
+    const sub = mm ? (room.mmT >= 0 ? `Matchmaking: Das Match startet in <b>${room.mmT}</b> s – fehlende Plätze füllen Bots auf.` : 'Matchmaking: Warte auf Mitspieler …') : 'Gib den Code weiter, damit Freunde beitreten. Fehlende Plätze füllen Bots auf.';
     let n = this.screens.lobby; const fresh = !n;
     if (fresh) n = el('div', 'screen'), this.put('lobby', n);
     const chatHTML = n.querySelector('.chat') ? n.querySelector('.chat').innerHTML : '';
-    n.innerHTML = `<div class="card lobby"><h2>RAUM <span class="code">${room.code}</span></h2><div style="color:var(--mut);font-size:13px;letter-spacing:.15em">Gib den Code weiter, damit Freunde beitreten. Fehlende Plätze füllen Bots auf.</div>
+    n.innerHTML = `<div class="card lobby"><h2>${mm ? 'MATCHMAKING' : 'GRUPPE'} <span class="code">${room.code}</span> <button class="mini" id="copy" title="Gruppen-Code kopieren">Code kopieren</button></h2><div id="lsub" style="color:var(--mut);font-size:13px;letter-spacing:.15em">${sub}</div>
       <div class="teams"><div class="team a"><h4>TEAM A <span style="color:var(--mut)">(startet als ANGREIFER)</span></h4>${mk(0)}<button data-t="0" style="margin-top:8px">Beitreten</button></div>
       <div class="team b"><h4>TEAM B <span style="color:var(--mut)">(startet als VERTEIDIGER)</span></h4>${mk(1)}<button data-t="1" style="margin-top:8px">Beitreten</button></div></div>
       <h3 style="color:var(--mut);font-size:12px;letter-spacing:.3em;margin-bottom:8px">KARTE ${isHost ? '' : '(Host wählt)'}</h3>
       <div class="maps" style="margin-bottom:14px">${room.maps.map(m => `<div class="mapcard ${m.id === room.map ? 'sel' : ''}" data-m="${m.id}" style="${isHost ? '' : 'pointer-events:none'}"><b>${esc(m.name)}</b></div>`).join('')}</div>
       <div class="chat" id="lchat">${chatHTML}</div><div class="row" style="margin-bottom:12px"><input id="lci" placeholder="Nachricht …" maxlength="120"></div>
-      <div class="row"><button id="leave">Verlassen</button><button class="primary" id="start" ${isHost ? '' : 'disabled'}>${isHost ? '▶ Match starten' : 'Warte auf Host …'}</button></div></div>`;
+      <div class="row"><button id="leave">Verlassen</button><button class="primary" id="start" ${isHost ? '' : 'disabled'}>${isHost ? (mm ? '▶ Jetzt starten' : '▶ Match starten') : 'Warte auf Leiter …'}</button></div></div>`;
     n.querySelectorAll('[data-t]').forEach(b => b.onclick = () => onTeam(+b.dataset.t));
     n.querySelectorAll('[data-m]').forEach(b => b.onclick = () => onMap(b.dataset.m));
     n.querySelector('#start').onclick = onStart; n.querySelector('#leave').onclick = onLeave;
+    n.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => x.kick && x.kick(+b.dataset.kick));
+    n.querySelectorAll('[data-host]').forEach(b => b.onclick = () => x.host && x.host(+b.dataset.host));
+    const cp = n.querySelector('#copy'); if (cp) cp.onclick = () => { const done = () => { cp.textContent = 'Kopiert ✓'; setTimeout(() => { cp.textContent = 'Code kopieren'; }, 1400); }; try { navigator.clipboard.writeText(room.code).then(done, done); } catch { done(); } };
     const ci = n.querySelector('#lci'); ci.onkeydown = e => { e.stopPropagation(); if (e.code === 'Enter' && ci.value.trim()) { chat(ci.value.trim()); ci.value = ''; } };
   }
+  lobbySub(room) { const e = this.screens.lobby && this.screens.lobby.querySelector('#lsub'); if (e && !this._note) e.innerHTML = room.kind === 'mm' ? (room.mmT >= 0 ? `Matchmaking: Das Match startet in <b>${room.mmT}</b> s – fehlende Plätze füllen Bots auf.` : 'Matchmaking: Warte auf Mitspieler …') : 'Gib den Code weiter, damit Freunde beitreten. Fehlende Plätze füllen Bots auf.'; }
+  lobbyNote(msg) { const e = this.screens.lobby && this.screens.lobby.querySelector('#lsub'); if (!e) return; this._note = true; e.innerHTML = `<span style="color:#ff6b5a">${esc(msg)}</span>`; setTimeout(() => { this._note = false; }, 4000); }
   lobbyChat(from, text) { const c = this.screens.lobby && this.screens.lobby.querySelector('#lchat'); if (c) { c.insertAdjacentHTML('beforeend', `<div><b>${esc(from)}:</b> ${esc(text)}</div>`); c.scrollTop = 1e6; } }
 
   // Operator-Auswahl

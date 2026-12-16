@@ -86,7 +86,10 @@ export class Menu {
     body.querySelector('#solo').onclick = () => net('solo', { name: nm(), map: map() });
     body.querySelector('#quick').onclick = () => net('quick', { name: nm() });
     body.querySelector('#create').onclick = () => net('create', { name: nm(), map: map() });
-    body.querySelector('#join').onclick = () => net('join', { name: nm(), code: body.querySelector('#code').value.trim().toUpperCase() });
+    const codeIn = body.querySelector('#code');
+    codeIn.oninput = () => { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };   // Code immer groß, keine Sonderzeichen
+    codeIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') body.querySelector('#join').click(); };
+    body.querySelector('#join').onclick = () => { const c = codeIn.value.trim().toUpperCase(); if (c.length !== 4) { this.setErr('Bitte den 4-stelligen Gruppen-Code eingeben.'); codeIn.focus(); return; } this.setErr(''); net('join', { name: nm(), code: c }); };
   }
   setErr(m) { this.err = m; const e = this.node && this.node.querySelector('#err'); if (e) e.textContent = m || ''; }
 

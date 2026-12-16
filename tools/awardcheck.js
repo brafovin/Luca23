@@ -22,7 +22,7 @@ const play = async (tkt, label) => {
   ws.send(JSON.stringify({ t: 'solo', name: 'Gast', map: 'villa' }));
   while (phase !== 'pick') await sleep(50);
   ws.send(JSON.stringify({ t: 'pick', op: side === 0 ? 'ram' : 'bulwark' })); ws.send(JSON.stringify({ t: 'ready' }));
-  while (phase !== 'prep' || !snap) await sleep(50);
+  while (phase !== 'warm' || !snap) await sleep(50);
   for (let i = 0; i < 160; i++) { ws.send(JSON.stringify({ t: 'in', c: [{ s: ++seq, dt: 0.033, f: 1, r: 0, yaw: 0, pitch: 0, b: 0, a: [] }] })); await sleep(33); }   // ≥ 4 s aktiv
   ws.send(JSON.stringify({ t: 'dbg', phase: 1 })); await sleep(400); ws.send(JSON.stringify({ t: 'dbg', phase: 1 })); await sleep(1200);   // Vorbereitung → Kampf → Rundenende
   for (let i = 0; i < 40 && !award; i++) await sleep(100);

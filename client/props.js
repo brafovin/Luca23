@@ -30,9 +30,14 @@ function boxUV(geo) {
   }
   return geo;
 }
+// Detailstufe der Möbel-Geometrie: 2 = volle Fasen (Hoch), 1 = nur sichtbare Fasen (Mittel), 0 = fast nur Quader (Niedrig).
+// Winzige Fasen (< 2 cm) kosten ~100 Dreiecke pro Quader, sind aber ab 1 m Abstand unsichtbar – ein Stuhl hatte so 2.700 Dreiecke.
+let DETAIL = 1;
+export function setPropDetail(n) { DETAIL = n; }
 function rboxGeo(sx, sy, sz, r) {
   r = Math.min(r, Math.min(sx, sy, sz) / 2 - 0.0005);
-  return cached(`rb${q(sx)}_${q(sy)}_${q(sz)}_${q(r)}`, () => boxUV(r < 0.008 ? new THREE.BoxGeometry(sx, sy, sz) : new RoundedBoxGeometry(sx, sy, sz, r > 0.035 ? 2 : 1, r)));
+  const thr = DETAIL >= 2 ? 0.008 : DETAIL === 1 ? 0.02 : 0.04, seg = r > 0.035 && DETAIL >= 2 ? 2 : 1;
+  return cached(`rb${DETAIL}_${q(sx)}_${q(sy)}_${q(sz)}_${q(r)}`, () => boxUV(r < thr ? new THREE.BoxGeometry(sx, sy, sz) : new RoundedBoxGeometry(sx, sy, sz, seg, r)));
 }
 function mesh(g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; }
 // Box um Mittelpunkt
@@ -40,6 +45,7 @@ const bx = (g, mat, x, y, z, sx, sy, sz, r = 0.008, rx = 0, ry = 0, rz = 0) => m
 // Box mit Unterkante y0
 const bb = (g, mat, x, y0, z, sx, sy, sz, r = 0.008, rx = 0, ry = 0, rz = 0) => mesh(g, rboxGeo(sx, sy, sz, r), mat, x, y0 + sy / 2, z, rx, ry, rz);
 function cyl(g, mat, x, y, z, rt, rb, h, seg = 16, rx = 0, ry = 0, rz = 0) {
+  if (DETAIL < 2 && Math.max(rt, rb) < 0.08) seg = Math.max(DETAIL ? 7 : 6, Math.round(seg * (DETAIL ? 0.65 : 0.5)));   // dünne Teile (Stuhlbeine, Schrauben …): weniger Segmente
   return mesh(g, cached(`cy${q(rt)}_${q(rb)}_${q(h)}_${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1)), mat, x, y, z, rx, ry, rz);
 }
 function lathe(g, mat, pts, x = 0, y = 0, z = 0, seg = 24, key) {
@@ -243,7 +249,7 @@ function chair(w, h, d, o) {
     const a = i * Math.PI * 2 / 5; const ex = Math.sin(a) * 0.27, ez = Math.cos(a) * 0.27;
     const arm = bx(base, K, ex / 2, 0.085, ez / 2, 0.045, 0.028, 0.28, 0.01, 0, a, -0.1);
     cyl(base, K, ex, 0.065, ez, 0.012, 0.012, 0.06, 8);
-    mesh(base, cached('wheelc', () => new THREE.SphereGeometry(0.026, 10, 8)), solid(0x1a1a1c, 0.6, 0), ex, 0.027, ez);
+    mesh(base, cached('wheelc' + DETAIL, () => new THREE.SphereGeometry(0.026, DETAIL >= 2 ? 10 : 6, DETAIL >= 2 ? 8 : 4)), solid(0x1a1a1c, 0.6, 0), ex, 0.027, ez);
   }
   bx(g, K, 0, 0.5, 0, 0.3, 0.035, 0.3, 0.012);
   bx(g, fab, 0, 0.545, 0.01, 0.5, 0.075, 0.5, 0.03);

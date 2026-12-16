@@ -55,7 +55,7 @@ export class Bot {
   think(room, p, dt) {
     const W = room.world, nav = room.nav, ph = room.phase, m = p.ms;
     const cmd = { s: ++this.seq, dt, f: 0, r: 0, yaw: p.yaw, pitch: p.pitch, b: 0, a: [], lean: 0 };
-    if (ph === 'pick' || ph === 'roundend' || (ph === 'prep' && p.side === TEAM_ATK)) return cmd;
+    if (ph === 'pick' || ph === 'roundend' || ph === 'warm') return cmd;
     const T = room.time;
     if (p.flashT > 0) { // geblendet: ungezielt
       cmd.f = Math.random() < 0.5 ? -1 : 0; cmd.yaw += Math.sin(T * 5) * 0.03; return cmd;
@@ -110,7 +110,6 @@ export class Bot {
       if (this.investigate && (T >= this.invT || Math.hypot(this.investigate.x - ex, this.investigate.z - ez) < 2)) this.investigate = null;
       if (!this.investigate && this.hold && Math.hypot(this.hold.x - ex, this.hold.z - ez) < 4 && Math.random() < dt * 0.05) this.hold = { x: this.hold.x + rnd(-3, 3), y: this.hold.y, z: this.hold.z + rnd(-3, 3) };
     }
-    if (ph === 'prep' && p.side === TEAM_DEF) goal = this.hold || goal;
     const gDist = goal ? Math.hypot(goal.x - ex, goal.z - ez) : 0;
 
     // ---- Bewegung
@@ -118,9 +117,14 @@ export class Bot {
     const holdPos = p.side === TEAM_DEF && !this.investigate && gDist < 1.8;
     const atObjective = p.side === TEAM_ATK && gDist < 1.8 && !this.investigate;
     if (goal && !holdPos && !atObjective && !(seeing && p.side === TEAM_DEF && gDist < 14)) {
-      this.repath -= dt;
-      if (!this.path || this.repath <= 0 || (this.goal && Math.hypot(this.goal.x - goal.x, this.goal.z - goal.z) > 3)) {
-        this.path = nav.path({ x: ex, y: m.y, z: ez }, goal); this.pi = 0; this.goal = goal; this.repath = 2 + Math.random();
+      this.repath -= dt; this.noPathT = (this.noPathT || 0) - dt;
+      if ((this.noPathT <= 0) && (!this.path || this.repath <= 0 || (this.goal && Math.hypot(this.goal.x - goal.x, this.goal.z - goal.z) > 3))) {
+        // Wegsuche ist begrenzt: höchstens eine pro Server-Tick (Rest wartet einen Tick), damit der Tick nie hängt
+        if (room.pathBudget === undefined || room.pathBudget > 0) {
+          if (room.pathBudget !== undefined) room.pathBudget--;
+          this.path = nav.path({ x: ex, y: m.y, z: ez }, goal); this.pi = 0; this.goal = goal; this.repath = 2 + Math.random();
+          if (!this.path) this.noPathT = 1.5 + Math.random();   // Ziel nicht erreichbar: nicht jeden Tick neu suchen
+        }
       }
       if (this.path) {
         while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi].x - ex, this.path[this.pi].z - ez) < 0.5 && Math.abs(this.path[this.pi].y - m.y) < 0.9) this.pi++;

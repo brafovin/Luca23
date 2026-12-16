@@ -33,6 +33,7 @@ export class Game {
   // ------------------------------------------------------------ Start / Ende
   startMatch(mapId) {
     this.world = new World(mapId); this.gfx.buildWorld(this.world); this.mapName = this.world.meta.name; this.active = true;
+    try { this.gfx.renderer.compile(this.gfx.scene, this.gfx.camera); } catch { /* Shader schon beim Laden kompilieren statt mitten im Spiel (Ruckler beim ersten Anblick) */ }
     for (const m of this.players.values()) this.gfx.scene.remove(m.model.root); this.players.clear(); this.snaps = []; this.clearDyn();
     this.audio.init();
   }
@@ -138,7 +139,7 @@ export class Game {
     me = me || this.snap.me; if (this.phase === 'pick') return;
     if (me.dev === 'drone') { if (this.dp && me.dr) stepDrone(this.world, this.dp, { yaw: c.yaw, f: c.f, r: c.r, b: c.b }, c.dt, !!me.dr.j); return; }
     if (me.dev) return;
-    let mul = this._mul(); if (this.phase === 'prep' && this.side === 0) mul = 0;
+    const mul = this._mul();
     this.pred.slow = me.sl ? 0.4 : 1;
     stepPlayer(this.world, this.pred, { f: c.f, r: c.r, yaw: c.yaw, jump: c.b & 1, crouch: c.b & 2, sprint: c.b & 4, ads: !!(c.b & 16), dt: c.dt }, mul);
   }
@@ -432,13 +433,13 @@ export class Game {
     const dev = me && me.dev; const wid = this.currentWeaponId(); const w = WEAPONS[wid];
     let gap = 6; if (w && me) { const base = this.mouse.r ? w.ads : w.hip; gap = 4 + base * 6 + Math.hypot(this.pred.vx, this.pred.vz) * 1.3 + this.vm.p.kick * 400; }
     // Interaktions-Hinweise
-    let prompt = ''; if (me && me.alive && !dev && (this.phase === 'prep' || this.phase === 'action')) prompt = this._prompt(me);
+    let prompt = ''; if (me && me.alive && !dev && this.phase === 'action') prompt = this._prompt(me);
     const left = mySide === 0 ? 0 : 1; const sL = this.score[this.swapped ? 1 : 0] * 0, a = this.score[0], b = this.score[1];
     // Links = eigenes Team
     const myTeam = (mySide ^ (this.swapped ? 1 : 0)); const scoreL = this.score[myTeam], scoreR = this.score[1 - myTeam];
     const f = {
       tl: this.tl, phase: this.phase, scoreL, scoreR, colL: SIDE_COL[mySide], colR: SIDE_COL[1 - mySide], cap: this.snap ? this.snap.cap : 0, capState: this.snap ? this.snap.cs : 0, siteName: this.siteName,
-      phaseLabel: { warm: 'VORBEREITUNG – GEBÄUDE GESPERRT', pick: 'OPERATOR-AUSWAHL', prep: mySide === 0 ? 'AUFKLÄRUNG – DROHNEN EINSETZEN' : 'VORBEREITUNG – WÄNDE VERSTÄRKEN', action: mySide === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG', roundend: 'RUNDE BEENDET' }[this.phase] || '',
+      phaseLabel: { warm: 'VORBEREITUNG', pick: 'OPERATOR-AUSWAHL', action: mySide === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG', roundend: 'RUNDE BEENDET' }[this.phase] || '',
       roster, me, op: this.opId, weapon: wid, side: mySide, reload: me && me.rl > 0 ? 1 - me.rl / this.reloadTotal : 0, gap, showCross: !!(me && me.alive && !dev && this.phase !== 'pick'), prompt,
       build: me && me.bp > 0 ? me.bp : 0, device: dev, jam: dev === 'drone' && me.dr && me.dr.j, flash: this.flashT > 0 ? Math.min(1, this.flashT / Math.max(0.3, this.flashMax || 1) * 1.2) : 0,
       deviceLabel: dev === 'drone' ? `AUFKLÄRUNGSDROHNE<small>WASD Fliegen · Leertaste/Strg Höhe · Linksklick Gegner markieren · Z Beenden</small>` : dev === 'cam' ? `${(this._camList()[clamp(me.ci, 0, 99)] || {}).name || 'KAMERA'} · ${me.ci + 1}/${this._camList().length}<small>Maus: Schwenken · Q/E: Kamera wechseln · Z Beenden</small>` : '',
@@ -466,7 +467,7 @@ export class Game {
       if (best.barr && side === 0) return '[V] Barrikade zerstören';
     }
     // Wand zum Verstärken
-    if (side === 1 && this.phase === 'prep' && me.rf > 0) {
+    if (side === 1 && this.phase === 'action' && me.rf > 0) {
       const d = V3(0, 0, -1).applyEuler(this.camera.rotation); const eye = this.camera.position; const h = W.raycast(eye.x, eye.y, eye.z, d.x, d.y, d.z, 3.0, b => b.k === 'glass');
       if (h && h.box.k === 'panel' && !W.units[h.box.unit].rf) return '[B] halten: Wand verstärken';
     }
@@ -493,7 +494,7 @@ export class Game {
     // Pings
     for (const p of this.pings) { const q = proj(p.x, p.y, p.z); const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z); if (q) { const a = 1 - (now - p.t) / 9000; c.globalAlpha = Math.max(0.3, a); icon(q[0], q[1], '#ffb020', 'PING', d); c.globalAlpha = 1; } }
     // Ziel
-    if (this.site && (this.phase === 'action' || this.phase === 'prep')) { const q = proj(this.site.x, this.site.y + 1.2, this.site.z); const d = Math.hypot(this.site.x - eye.x, this.site.y - eye.y, this.site.z - eye.z); if (q) { c.save(); c.translate(q[0], q[1]); c.strokeStyle = '#ffb020'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 12, 0, 7); c.stroke(); c.fillStyle = '#ffb020'; c.fillText(this.siteName + ' ' + Math.round(d) + 'm', 0, -20); c.restore(); } }
+    if (this.site && this.phase === 'action') { const q = proj(this.site.x, this.site.y + 1.2, this.site.z); const d = Math.hypot(this.site.x - eye.x, this.site.y - eye.y, this.site.z - eye.z); if (q) { c.save(); c.translate(q[0], q[1]); c.strokeStyle = '#ffb020'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 12, 0, 7); c.stroke(); c.fillStyle = '#ffb020'; c.fillText(this.siteName + ' ' + Math.round(d) + 'm', 0, -20); c.restore(); } }
     // Sonar-Ringe
     for (const r of this.sonarRings) { const q = proj(r.x, r.y, r.z); if (q) { c.strokeStyle = `rgba(48,208,255,${1 - r.t})`; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], r.t * 160, 0, 7); c.stroke(); } }
     // Kameras (Verteidiger) – Markierungen im Bild

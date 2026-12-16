@@ -45,11 +45,13 @@ const net = {
   get forceLocal() { return api.local; },   // kein Spielserver erreichbar (oder ?local): Spiel-Server-Logik läuft im Browser
   send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
 };
+let netBusy = false;
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
 
 const ui = new UI(root, {
   save, apply: () => { gfx.applySettings(); menu.lobby && menu.lobby.setQuality && menu.lobby.setQuality(settings.quality); audio.setVolume(settings.volume); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
-  net: async (t, data) => { try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
+  net: async (t, data) => { if (['create', 'join', 'quick', 'solo'].includes(t)) { if (netBusy) return; netBusy = true; setTimeout(() => { netBusy = false; }, 900); }   // Doppelklick-Schutz
+    try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
 gfx.weatherOverride = settings.weather || new URLSearchParams(location.search).get('weather') || null;
@@ -61,12 +63,13 @@ let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '', a
 function handle(m) {
   switch (m.t) {
     case 'welcome': game.me.id = m.id; inRoom = true; break;
-    case 'error': showMenu(m.msg); break;
+    case 'error': if (inRoom && room && room.state === 'lobby') ui.lobbyNote && ui.lobbyNote(m.msg); else showMenu(m.msg); break;
+    case 'kicked': leave('Du wurdest vom Gruppenleiter aus der Gruppe entfernt.'); break;
     case 'authed': if (!m.ok && api.profile) { api.refresh(); } break;   // Server hat die Sitzung beendet → Profilstatus neu prüfen
     case 'award': onAward(m); break;
     case 'room': {
       room = m; game.roster = new Map(m.players.map(p => [p.id, p]));
-      if (m.state === 'lobby') { inMatch = false; ui.remove('menu'); renderLobby(); }
+      if (m.state === 'lobby') { inMatch = false; ui.remove('menu'); menu.hide(); renderLobby(); }
       break;
     }
     case 'match': {
@@ -87,7 +90,6 @@ function handle(m) {
       else {
         if (ui.screens.pick) { ui.remove('pick'); }
         if (m.phase === 'warm') { audio.horn(); ensureLock(); }
-        if (m.phase === 'prep') { hud.say(game.side === 0 ? 'AUFKLÄRUNG' : 'VORBEREITUNG', game.side === 0 ? 'Drohnen einsetzen (Z) – Verteidiger markieren' : 'Wände verstärken (B) · Fenster barrikadieren', 3500); audio.horn(); ensureLock(); }
         if (m.phase === 'action') { hud.say(game.side === 0 ? 'ANGRIFF!' : 'VERTEIDIGEN!', `Ziel: ${esc(game.siteName)}`, 2800); audio.horn(); }
       }
       break;
@@ -109,11 +111,17 @@ function handle(m) {
   }
 }
 
+let lobbyKey = '';
 function renderLobby() {
   if (!room || room.state !== 'lobby' || inMatch) return;
-  ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), leave, text => net.send({ t: 'chat', text }));
+  // Nur neu zeichnen, wenn sich Mitglieder/Karte/Leitung ändern (der Matchmaking-Countdown tickt jede Sekunde und darf das Chatfeld nicht zurücksetzen)
+  const key = JSON.stringify([room.code, room.host, room.map, room.kind, room.players.map(p => [p.id, p.name, p.team])]);
+  if (key === lobbyKey && ui.screens.lobby) { ui.lobbySub(room); return; }
+  lobbyKey = key;
+  ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), () => leave(), text => net.send({ t: 'chat', text }),
+    { kick: id => net.send({ t: 'kick', id }), host: id => net.send({ t: 'host', id }) });
 }
-function leave() { net.ws.close(); game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; setTimeout(() => showMenu(), 100); }
+function leave(msg) { try { net.ws.close(); } catch { /* schon getrennt */ } game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; lobbyKey = ''; setTimeout(() => showMenu(typeof msg === 'string' ? msg : undefined), 100); }
 
 function updatePick() {
   if (game.phase !== 'pick' && !ui.screens.pick) return; if (game.phase !== 'pick') return;
@@ -137,12 +145,12 @@ canvas.addEventListener('mousedown', () => { if (inMatch && !document.pointerLoc
 addEventListener('mousedown', e => { if (game.dead && document.pointerLockElement && e.button === 0) game.specIdx++; });
 
 // ---------------------------------------------------------------- Hauptschleife
-let last = performance.now();
+let last = performance.now(), clearedIdle = false;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (game.active) { game.frame(dt, now); gfx.render(dt); audio.rain(gfx.rainOut, gfx.rainIn); }
-  else { gfx.renderer.clear(); }
+  if (game.active) { clearedIdle = false; game.frame(dt, now); gfx.render(dt); audio.rain(gfx.rainOut, gfx.rainIn); }
+  else if (!clearedIdle) { gfx.renderer.clear(); clearedIdle = true; }
 }
 requestAnimationFrame(loop);
 // ---------------------------------------------------------------- Menü / Konto
