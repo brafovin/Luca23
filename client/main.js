@@ -155,7 +155,12 @@ function loop(now) {
 requestAnimationFrame(loop);
 // ---------------------------------------------------------------- Menü / Konto
 const menu = new Menu(ui, { settings, save, maps: mapList(), net: (t, d) => ui.cb.net(t, d), settingsPanel: () => ui.settingsPanel(settings, true), loginScreen: () => openLogin(), onLogout: () => { sessionStorage.removeItem('fp_guest'); openLogin(); } });
-function showMenu(err) { if (inMatch) return; menu.show(err); }
+function showMenu(err) { if (inMatch) return; menu.show(err); if (!err) setTimeout(runPendingJoin, 150); }
+// Einladungslink von der Startseite (/play?join=CODE): nach dem Anmelden direkt der Gruppe beitreten
+function runPendingJoin() {
+  const c = sessionStorage.getItem('fp_join'); if (!c || inMatch || api.local) return; sessionStorage.removeItem('fp_join');
+  ui.cb.net('join', { name: api.profile ? api.profile.name : (settings.name || 'Spieler'), code: c });
+}
 // Lokaler Modus: Die im Browser laufende Spiel-Logik (hub/room) bekommt dieselben Konto-Hooks wie der Server, damit Runden Coins, XP,
 // Missionsfortschritt und Matchstatistik in das lokale Profil schreiben.
 async function attachLocalEconomy() {
@@ -189,10 +194,14 @@ function onAward(m) {
 }
 (async () => {
   await api.detect(); if (api.available) await api.restore();
+  // Verknüpfungen von der Startseite: /play?auth=login|register und /play?join=CODE
+  const qp = new URLSearchParams(location.search), wantAuth = qp.get('auth'), wantJoin = (qp.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  if (wantAuth || qp.has('join')) history.replaceState({}, '', location.pathname);
+  if (wantJoin.length === 4) sessionStorage.setItem('fp_join', wantJoin);
   const link = api.available && !api.local ? await handleMailLinks() : null;
   try { const { Lobby3D } = await import('./lobby3d.js'); const l = new Lobby3D(document.body); l.setQuality && l.setQuality(settings.quality); menu.setLobby(l); window.__lobby = l; } catch (e) { console.warn('3D-Lobby nicht verfügbar', e); }
   if (link && link.view === 'reset') openLogin(link);
-  else if (api.available && !api.profile && (link || !sessionStorage.getItem('fp_guest'))) openLogin(link || undefined);
+  else if (api.available && !api.local && !api.profile && (link || wantAuth || !sessionStorage.getItem('fp_guest'))) openLogin(link || (wantAuth ? { view: wantAuth === 'register' ? 'register' : 'login' } : undefined));
   else { showMenu(); if (link && link.notice) menu.toast(esc(link.notice.msg), link.notice.kind); }
   menu.handlePayReturn();
 })();

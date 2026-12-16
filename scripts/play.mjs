@@ -28,7 +28,7 @@ function open(url) {
   const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   try { const c = spawn(cmd, args, { stdio: 'ignore', detached: true }); c.on('error', () => say(`Bitte öffne ${url} im Browser.`)); c.unref(); } catch { say(`Bitte öffne ${url} im Browser.`); }
 }
-if (await isGame()) { say(`Der Spielserver läuft bereits – öffne ${URL}`); open(URL); process.exit(0); }
+if (await isGame()) { say(`Der Spielserver läuft bereits – öffne ${URL}`); open(URL + '/play'); process.exit(0); }
 if (await portBusy()) die(`Port ${PORT} wird von einem anderen Programm benutzt. Beende es oder starte mit einem anderen Port (Windows: set PORT=3001 && npm run play, Mac/Linux: PORT=3001 npm run play).`);
 
 // 3) Server starten, auf Bereitschaft warten, Browser öffnen
@@ -39,4 +39,4 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { child
 let up = false; for (let i = 0; i < 100 && !up; i++) { up = await isGame(); if (!up) await sleep(200); }
 if (!up) { child.kill('SIGTERM'); die('Der Spielserver ist nach 20 Sekunden nicht erreichbar.'); }
 say(`Bereit: ${URL}  (Beenden mit Strg+C oder Fenster schließen)`);
-open(URL);
+open(URL + '/play');

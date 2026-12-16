@@ -74,7 +74,7 @@ function readToken(kind, token) {
   if (!t || t.kind !== kind || t.exp < now()) return null; const a = eco.accountById(t.acct); return a ? { t, a, key: sha(token) } : null;
 }
 const bg = (p, what) => p.catch(e => console.error('[mail]', what, e.message));   // Mailfehler dürfen die Antwortzeit nicht verraten und nichts abbrechen
-async function mailVerify(req, a) { const url = `${baseUrl(req)}/?verify=${issueToken('verify', a, a.email)}`; return sendMail({ to: a.email, ...mails.verify(a.name, url) }); }
+async function mailVerify(req, a) { const url = `${baseUrl(req)}/play?verify=${issueToken('verify', a, a.email)}`; return sendMail({ to: a.email, ...mails.verify(a.name, url) }); }
 
 // Wem gehört diese E-Mail-Adresse? Eine unbestätigte Registrierung hält die Adresse nur, solange ihr Bestätigungslink gilt (48 h) und sie nie benutzt wurde.
 // Danach kann die Adresse neu registriert werden (Schutz davor, dass jemand fremde Adressen dauerhaft blockiert).
@@ -223,7 +223,7 @@ export async function changePassword(a, curHash, { current, password, confirm },
 }
 export async function forgotPassword(email, ctx = {}) {
   email = normEmail(email);
-  if (validEmail(email)) { const a = emailOwnerAny(email); if (a && !throttle(a, 'resetAt', 60e3, 5)) bg((async () => { const url = `${baseUrl(ctx.req)}/?reset=${issueToken('reset', a, a.email)}`; await sendMail({ to: a.email, ...mails.reset(a.name, url) }); })(), 'reset'); }
+  if (validEmail(email)) { const a = emailOwnerAny(email); if (a && !throttle(a, 'resetAt', 60e3, 5)) bg((async () => { const url = `${baseUrl(ctx.req)}/play?reset=${issueToken('reset', a, a.email)}`; await sendMail({ to: a.email, ...mails.reset(a.name, url) }); })(), 'reset'); }
   return { ok: true };       // immer dieselbe Antwort: keine Auskunft, ob die Adresse registriert ist
 }
 export async function resetPassword({ token, password, confirm }) {

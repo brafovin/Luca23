@@ -1,5 +1,6 @@
 {
   "installCommand": "npm install",
   "buildCommand": "node scripts/build-static.mjs",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "cleanUrls": true
 }

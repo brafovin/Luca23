@@ -14,17 +14,22 @@ import * as auth from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 3000;
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8' };
 
 const server = http.createServer((req, res) => {
   if ((req.url || '').startsWith('/api/')) return handleApi(req, res);
+  const qs = (req.url || '').split('?')[1] || '';
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/' || url === '/index.html' || url === '/index.htm') url = '/client/index.html';
+  // Seiten: / = Landingpage, /play = das Spiel, /impressum und /datenschutz = Rechtstexte (alle unter client/ bzw. client/site/)
+  const PAGES = { '/': '/client/site/landing.html', '/index.html': '/client/site/landing.html', '/play': '/client/index.html', '/play/': '/client/index.html', '/impressum': '/client/site/impressum.html', '/datenschutz': '/client/site/datenschutz.html' };
+  if (url === '/' && /(^|&)(verify|reset)=/.test(qs)) url = '/client/index.html';   // ältere Mail-Links (/?verify=…) führen weiter direkt ins Spiel
+  else if (PAGES[url]) url = PAGES[url];
+  else if (!/^\/(client|shared|three|server)\//.test(url) && fs.existsSync(path.join(ROOT, 'client', 'site', url))) url = '/client/site' + url;
   else if (!/^\/(client|shared|three|server)\//.test(url) && fs.existsSync(path.join(ROOT, 'client', url))) url = '/client' + url;
   let file;
   if (url.startsWith('/three/')) file = path.join(ROOT, 'node_modules/three', url.slice(7));
   else if (url.startsWith('/client/') || url.startsWith('/shared/') || url.startsWith('/server/')) file = path.join(ROOT, url);
-  else { url = '/client/index.html'; file = path.join(ROOT, url); }
+  else { url = '/client/site/landing.html'; file = path.join(ROOT, url); }
   file = path.normalize(file);
   // nur Spiel-Ordner ausliefern (verhindert Zugriff auf data/, .env usw. per ../)
   const okDirs = ['client', 'shared', 'server'].map(d => path.join(ROOT, d) + path.sep).concat([path.join(ROOT, 'node_modules', 'three') + path.sep]);

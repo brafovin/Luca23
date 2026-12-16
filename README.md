@@ -26,6 +26,24 @@ Mehrspieler: Raum erstellen und den Code weitergeben, oder „Schnellspiel“. �
 Leere Plätze füllen Bots; Spieler können jederzeit einen Bot ersetzen.
 
 
+## Startseite (Landingpage)
+
+Die offizielle Startseite von STRYKE ist Teil dieses Projekts (kein zweites Projekt): `client/site/` (`landing.html`, `site.css`, `site.js`, `img/`, `impressum.html`, `datenschutz.html`).
+
+| Adresse | Inhalt |
+|---|---|
+| `/` | Landingpage (Hero, Das Spiel, Maps, Features, News, Community, Abschluss, Footer) |
+| `/play` | das Spiel (`JETZT SPIELEN`) |
+| `/play?auth=login`, `/play?auth=register` | Spiel mit geöffneter Anmeldung bzw. Registrierung (verwendet das vorhandene Konto-System) |
+| `/play?join=CODE` | tritt nach der Anmeldung automatisch der Gruppe bei (Eingabefeld „Gruppen-Code“ auf der Startseite) |
+| `/impressum`, `/datenschutz` | Rechtstexte (siehe unten) |
+
+Die Startseite fragt `/api/status` und `/api/me` ab: Angemeldete Spieler sehen „Name · Profil“ statt „Login / Registrieren“. Ohne Spielserver (statisches Hosting) wird daraus „Spielen“ (lokaler Modus). Die Bilder sind echte Screenshots aus dem Spiel; neu aufnehmen kann man sie mit Playwright (Kameras per `gfx.camera` setzen). Auf Vercel baut `scripts/build-static.mjs` `/` = Startseite und `/play` = Spiel (`cleanUrls` in `vercel.json`).
+
+**Vor dem Livegang ausfüllen:** In `impressum.html` und `datenschutz.html` sind orange markierte Felder (Name, Anschrift, E-Mail, Hosting, E-Mail-Dienst). Ohne diese Angaben ist die Seite rechtlich nicht vollständig. Die Texte beschreiben, was das Spiel tatsächlich speichert, ersetzen aber keine Rechtsberatung.
+
+Test aller Verlinkungen: `PORT=3300 node server/server.js`, dann `BASE=http://localhost:3300 node tools/sitecheck.js`.
+
 ## Rundenablauf und Vorbereitungsphase (15 Sekunden)
 
 Jede Runde läuft in genau drei Phasen, alle vom Server gesteuert (`Room.tick`, Phasenzeiten in `RULES`, `shared/data.js`):

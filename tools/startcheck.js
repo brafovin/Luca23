@@ -15,7 +15,7 @@ ok(/Bereit:/.test(p1.out), 'scripts/play.mjs startet den Spielserver selbststän
 const p2 = run(); const c2 = await exited(p2); ok(c2 === 0 && /läuft bereits/.test(p2.out), 'Zweiter Start erkennt den laufenden Server (kein Doppelstart, Exit 0)');
 
 // ---- 3) Spiel-Dateien erreichbar
-for (const f of ['/', '/index.html', '/client/main.js', '/client/api.js', '/client/menu.js', '/client/login.js', '/client/localapi.js', '/client/localdb.js', '/shared/shop.js', '/server/economy.js', '/three/build/three.module.js']) {
+for (const f of ['/', '/play', '/impressum', '/datenschutz', '/client/site/site.css', '/client/site/img/hero.jpg', '/index.html', '/client/main.js', '/client/api.js', '/client/menu.js', '/client/login.js', '/client/localapi.js', '/client/localdb.js', '/shared/shop.js', '/server/economy.js', '/three/build/three.module.js']) {
   const r = await fetch(B + f); ok(r.status === 200, `Datei ${f} → ${r.status}`);
 }
 const raw = await new Promise(res => { import('http').then(h => h.get({ host: 'localhost', port: PORT, path: '/server/%2e%2e/data/db.json' }, r => res(r.statusCode))); }); ok(raw === 403, 'Pfad-Trick auf die Datenbank → 403');
