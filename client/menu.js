@@ -1,4 +1,4 @@
-// FRACTURE POINT – Hauptmenü: Profil, Spielen/Gruppe, Operatoren, Shop, Packs, Inventar, Battle Pass, Missionen
+// STRYKE – Hauptmenü: Profil, Spielen/Gruppe, Operatoren, Shop, Packs, Inventar, Battle Pass, Missionen
 import { OPERATORS, WEAPONS, GADGETS, opsOfTeam } from '../shared/data.js';
 import { AVATARS, ITEMS, ITEM, CATS, SLOTS, RARITY, PACKS, packCards, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, PREMIUM_PRICE_CENTS, DEFAULT_EQUIP } from '../shared/shop.js';
 import { itemIcon, packIcon, avatarIcon } from './icons.js';
@@ -38,7 +38,7 @@ export class Menu {
 
   renderTop() {
     const t = this.node && this.node.querySelector('.topbar'); if (!t) return; const p = this.p;
-    t.innerHTML = `<div class="brand">FRACTURE<b>POINT</b></div>
+    t.innerHTML = `<div class="brand">STRYKE</div>
       <nav>${TABS.filter(t => t[0] !== 'prof').map(([id, nm]) => `<button class="nav ${this.tab === id ? 'on' : ''}" data-tab="${id}">${nm}</button>`).join('')}</nav>
       <div class="acct">${p && api.local ? '<span class="lokal" title="Kein Spielserver verbunden: Dein Fortschritt (Coins, Shop, Battle Pass, Missionen) wird nur in diesem Browser gespeichert. Für Konten, Mehrspieler und den Premium-Kauf das Spiel über die Startdatei starten.">LOKAL</span>' : ''}${p ? `<div class="coins" title="Coins">${COIN}<b>${fmt(p.coins)}</b></div>
         <button class="prof ${this.tab === 'prof' ? 'on' : ''}" data-act="profile" title="Profil"><img src="${avatarIcon(p.avatar || 'a1', 40)}" width="30" height="30" alt=""><span class="lv">${p.level}</span><span class="pn">${esc(p.name)}</span></button>`

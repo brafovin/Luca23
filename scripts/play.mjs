@@ -1,4 +1,4 @@
-// FRACTURE POINT – Ein-Klick-Start: installiert fehlende Abhängigkeiten, startet den Spielserver und öffnet das Spiel im Browser.
+// STRYKE – Ein-Klick-Start: installiert fehlende Abhängigkeiten, startet den Spielserver und öffnet das Spiel im Browser.
 // Aufruf: node scripts/play.mjs   (oder: npm run play, Startdateien „Spiel starten.bat“ / „Spiel starten.command“ / start.sh)
 // Umgebung: PORT (Standard 3000), FP_NO_OPEN=1 (Browser nicht öffnen)
 import { spawn, spawnSync } from 'child_process';
@@ -7,8 +7,8 @@ import { fileURLToPath } from 'url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 3000, URL = `http://localhost:${PORT}`;
-const say = m => console.log('[FRACTURE POINT] ' + m);
-const die = m => { console.error('\n[FRACTURE POINT] FEHLER: ' + m + '\n'); process.exit(1); };
+const say = m => console.log('[STRYKE] ' + m);
+const die = m => { console.error('\n[STRYKE] FEHLER: ' + m + '\n'); process.exit(1); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 if (+process.versions.node.split('.')[0] < 18) die(`Node.js ${process.versions.node} ist zu alt. Bitte Node.js 18 oder neuer installieren: https://nodejs.org`);
@@ -34,7 +34,7 @@ if (await portBusy()) die(`Port ${PORT} wird von einem anderen Programm benutzt.
 // 3) Server starten, auf Bereitschaft warten, Browser öffnen
 say('Starte den Spielserver …');
 const child = spawn(process.execPath, ['server/server.js'], { cwd: ROOT, stdio: 'inherit', env: process.env });
-child.on('exit', code => { if (code) console.error(`\n[FRACTURE POINT] Der Spielserver wurde mit Code ${code} beendet.`); process.exit(code ?? 0); });
+child.on('exit', code => { if (code) console.error(`\n[STRYKE] Der Spielserver wurde mit Code ${code} beendet.`); process.exit(code ?? 0); });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { child.kill('SIGTERM'); setTimeout(() => process.exit(0), 1500).unref(); });
 let up = false; for (let i = 0; i < 100 && !up; i++) { up = await isGame(); if (!up) await sleep(200); }
 if (!up) { child.kill('SIGTERM'); die('Der Spielserver ist nach 20 Sekunden nicht erreichbar.'); }

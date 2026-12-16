@@ -1,4 +1,4 @@
-// FRACTURE POINT – HUD, Scoreboard, Taktikkarte
+// STRYKE – HUD, Scoreboard, Taktikkarte
 import { OPERATORS, WEAPONS, GADGETS, TEAM_NAMES, RULES } from '../shared/data.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -21,6 +21,7 @@ export class HUD {
       <div class="dmgring" id="dmg" style="position:absolute"></div>
       <div class="prompt hidden" id="prompt"></div>
       <div class="prog hidden" id="prog"><i id="progi"></i></div>
+      <div class="warm hidden" id="warm"><small>RUNDE STARTET IN</small><b id="warmn">15</b></div>
       <div class="banner hidden" id="banner"></div>
       <div class="chatbox" id="chatbox"></div>
       <div class="devov hidden" id="devov"></div><div class="jam hidden" id="jam"></div>
@@ -31,7 +32,7 @@ export class HUD {
       <div class="mapov hidden" id="mapov"><h4 id="maph">TAKTIKKARTE</h4><canvas id="mapcv"></canvas></div>
       <div class="hint" id="hint"></div>`);
     this.q = id => h.querySelector('#' + id);
-    ['scA', 'scB', 'tm', 'phase', 'capw', 'capb', 'capl', 'roster', 'kf', 'opn', 'hpi', 'hpt', 'gads', 'am', 'ar', 'wn', 'rlw', 'rli', 'xl', 'xr', 'xt', 'xb', 'hitm', 'dmg', 'prompt', 'prog', 'progi', 'banner', 'chatbox', 'devov', 'jam', 'devhud', 'rec', 'spec', 'flashov', 'sb', 'mapov', 'mapcv', 'vig', 'hint', 'maph'].forEach(i => this[i] = this.q(i));
+    ['scA', 'scB', 'tm', 'phase', 'warm', 'warmn', 'capw', 'capb', 'capl', 'roster', 'kf', 'opn', 'hpi', 'hpt', 'gads', 'am', 'ar', 'wn', 'rlw', 'rli', 'xl', 'xr', 'xt', 'xb', 'hitm', 'dmg', 'prompt', 'prog', 'progi', 'banner', 'chatbox', 'devov', 'jam', 'devhud', 'rec', 'spec', 'flashov', 'sb', 'mapov', 'mapcv', 'vig', 'hint', 'maph'].forEach(i => this[i] = this.q(i));
     this.chatIn = el('input'); this.chatIn.id = 'chatin'; this.chatIn.className = 'hidden'; this.chatIn.maxLength = 120; this.chatIn.placeholder = 'Nachricht an Team …'; h.appendChild(this.chatIn);
     this.hitT = 0; this.arcs = [];
     addEventListener('resize', () => this.resize()); this.resize();
@@ -55,6 +56,9 @@ export class HUD {
   update(f) {
     this.set(this.scA, 'sa', f.scoreL); this.set(this.scB, 'sb2', f.scoreR); this.scA.style.color = f.colL; this.scB.style.color = f.colR;
     this.set(this.tm, 'tm', fmtTime(f.tl)); this.set(this.phase, 'ph', f.phaseLabel);
+    // Countdown der Vorbereitungsphase: Wert kommt aus dem Server-Snapshot (alle Spieler synchron)
+    const warm = f.phase === 'warm'; this.cls(this.warm, 'warm', !warm);
+    if (warm) { const n = Math.max(0, Math.ceil(f.tl - 0.001)); this.set(this.warmn, 'warmn', String(n)); this.warm.classList.toggle('low', n <= 3); }
     const showCap = f.phase === 'action'; this.cls(this.capw, 'capw', !showCap); this.cls(this.capl, 'capl', !showCap);
     if (showCap) { this.capb.style.width = Math.round(f.cap * 100) + '%'; this.capb.style.background = f.capState === 2 ? '#ffb020' : '#38a8ff'; this.set(this.capl, 'capl', f.capState === 1 ? 'OBJEKT WIRD GESICHERT' : f.capState === 2 ? 'UMKÄMPFT' : 'ZIEL: ' + f.siteName); }
     // Team-Liste

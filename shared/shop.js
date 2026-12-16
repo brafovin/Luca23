@@ -1,4 +1,4 @@
-// FRACTURE POINT – Katalog: Kosmetik, Packs, Battle Pass, Missionen, Level-Kurve.
+// STRYKE – Katalog: Kosmetik, Packs, Battle Pass, Missionen, Level-Kurve.
 // Wird von Server (Preise/Regeln, maßgeblich) und Client (Anzeige/Darstellung) gemeinsam genutzt.
 // Alle Inhalte sind eigene Entwürfe.
 

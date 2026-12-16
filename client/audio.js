@@ -1,4 +1,4 @@
-// FRACTURE POINT – prozedurale Audio-Engine (WebAudio)
+// STRYKE – prozedurale Audio-Engine (WebAudio)
 export class Audio {
   constructor(settings) {
     this.s = settings; this.ctx = null; this.noise = null; this.lis = { x: 0, y: 0, z: 0 };

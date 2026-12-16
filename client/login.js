@@ -1,4 +1,4 @@
-// FRACTURE POINT – Anmeldung, Registrierung, E-Mail-Bestätigung, Passwort vergessen/zurücksetzen
+// STRYKE – Anmeldung, Registrierung, E-Mail-Bestätigung, Passwort vergessen/zurücksetzen
 import { api } from './api.js';
 import { esc, el } from './hud.js';
 
@@ -31,7 +31,7 @@ export function loginScreen(ui, { onDone, onGuest, initial = {} }) {
   const loading = (b, on) => { busy = on; b.disabled = on; b.classList.toggle('load', on); };
 
   function frame(inner, tabs = true) {
-    n.innerHTML = `<div class="authbg"></div><div class="authcard"><div class="logo">FRACTURE<span>POINT</span><small>TAKTISCHER 5 GEGEN 5 SHOOTER</small></div>
+    n.innerHTML = `<div class="authbg"></div><div class="authcard"><div class="logo">STRYKE<small>TAKTISCHER 5 GEGEN 5 SHOOTER</small></div>
       ${tabs ? `<div class="atabs"><button data-v="login" class="${view === 'login' ? 'on' : ''}">Anmelden</button><button data-v="register" class="${view === 'register' ? 'on' : ''}">Konto erstellen</button><i style="transform:translateX(${view === 'register' ? 100 : 0}%)"></i></div>` : ''}
       ${notice ? `<div class="anote ${notice.kind}" role="status">${esc(notice.msg)}</div>` : ''}${inner}<div class="aerr" id="aerr" role="alert"></div></div>
       <div class="authside"><h2>DEIN FORTSCHRITT. ÜBERALL.</h2><p>Coins, Inventar, Skins, Level und Battle Pass liegen sicher auf dem Server – auf jedem Gerät sofort verfügbar.</p><ul><li>Passwörter nur als gesalzener scrypt-Hash</li><li>Sitzung per HttpOnly-Cookie, kein Token im Browser-Skript</li><li>Schutz vor Brute-Force und Konto-Manipulation</li></ul></div>`;

@@ -1,4 +1,4 @@
-// FRACTURE POINT – Benutzer-Authentifizierung: Registrierung, E-Mail-Bestätigung, Anmeldung, Sitzungen, Passwort-Reset, Brute-Force-Schutz.
+// STRYKE – Benutzer-Authentifizierung: Registrierung, E-Mail-Bestätigung, Anmeldung, Sitzungen, Passwort-Reset, Brute-Force-Schutz.
 // Sitzungs-Token liegen nur als HttpOnly-Cookie beim Client; in der Datenbank steht ausschließlich ihr SHA-256-Hash.
 import crypto from 'crypto';
 import { promisify } from 'util';
@@ -44,7 +44,7 @@ export const normEmail = e => String(e ?? '').trim().toLowerCase();
 export function validEmail(e) {
   return typeof e === 'string' && e.length <= 254 && !e.includes('..') && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}$/.test(e) && !e.startsWith('.') && !e.split('@')[0].endsWith('.');
 }
-const COMMON = new Set(['password', 'passwort', 'password1', 'passwort1', 'password123', 'passwort123', '12345678', '123456789', '1234567890', '123123123', '11111111', '00000000', 'qwertz123', 'qwerty123', 'qwertzui', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'letmein1', 'welcome1', 'admin123', 'fracturepoint', 'fracture123', 'siege1234', 'hallo1234', 'geheim123', 'test1234', 'testtest', 'master123', 'monkey123', 'dragon123']);
+const COMMON = new Set(['password', 'passwort', 'password1', 'passwort1', 'password123', 'passwort123', '12345678', '123456789', '1234567890', '123123123', '11111111', '00000000', 'qwertz123', 'qwerty123', 'qwertzui', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'letmein1', 'welcome1', 'admin123', 'fracturepoint', 'fracture123', 'stryke', 'stryke123', 'stryke1234', 'siege1234', 'hallo1234', 'geheim123', 'test1234', 'testtest', 'master123', 'monkey123', 'dragon123']);
 export function checkPassword(pw, { name = '', email = '' } = {}) {
   if (typeof pw !== 'string') throw new EcoError('bad_pw', 'Bitte ein Passwort eingeben.');
   if (pw.length < 8) throw new EcoError('bad_pw', 'Das Passwort muss mindestens 8 Zeichen lang sein.');

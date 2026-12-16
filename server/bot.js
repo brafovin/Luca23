@@ -1,4 +1,4 @@
-// FRACTURE POINT – Bot-KI (nutzt dieselben Kommandos wie menschliche Spieler)
+// STRYKE – Bot-KI (nutzt dieselben Kommandos wie menschliche Spieler)
 import { WEAPONS, OPERATORS, PLAYER, clamp, TEAM_ATK, TEAM_DEF } from '../shared/data.js';
 import { getNav } from '../shared/nav.js';
 

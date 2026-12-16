@@ -1,4 +1,4 @@
-// FRACTURE POINT – Raum: Lobby, Match, Runden, Simulation (autoritativ)
+// STRYKE – Raum: Lobby, Match, Runden, Simulation (autoritativ)
 import { World } from '../shared/world.js';
 import { getNav } from '../shared/nav.js';
 import { stepPlayer, newMoveState, stepFly, stepDrone, findDroneSpot } from '../shared/move.js';
@@ -13,6 +13,8 @@ const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), 
 
 // Vom Server gesetzt (Konto-System): (acctId, key, info) => Belohnung | null. Fehlt im Browser-Solo-Modus.
 export const hooks = { award: null, match: null };
+const WARM_ACTIONS = new Set(['reload', 'w0', 'w1', 'emote', 'use', 'ping']);
+
 export class Room {
   constructor(code, onEmpty) {
     this.code = code; this.onEmpty = onEmpty;
@@ -141,11 +143,56 @@ export class Room {
       p.side = side; p.ready = !!p.bot; p.alive = false; p.rs = { k0: p.kills, h0: p.hs, marks: 0, rf: 0, act: 0 };
     }
     for (const p of this.players.values()) if (p.bot) p.op = null;
-    this.setPhase('pick', RULES.pickTime);
     this.broadcast({ t: 'round', round: this.round, score: this.score, swapped: this.swapped, site: this.siteIdx, siteName: this.site.name, map: this.mapId });
+    if (this.round === 1) return this.beginWarm();
+    this.enterPick();
+  }
+
+  enterPick() {
+    this.setPhase('pick', RULES.pickTime);
     this.broadcast(this.picksMsg());
     // Spieler vorab platzieren
     this.spawnAll(true);
+  }
+
+  // Vorbereitungsphase (15 s, serverseitig): alle Spieler laufen frei im Freien, alle Gebäudeeingänge sind gesperrt,
+  // Waffen und Schaden sind aus. Danach folgt die normale Runde (Operator-Wahl → Aufklärung → Kampf).
+  beginWarm() {
+    this.assignOps();
+    this.broadcast(this.picksMsg());
+    const sp = this.world.meta.attackerSpawns, all = [...this.players.values()];
+    all.forEach((p, i) => {
+      this.applyLoadout(p); p.ready = false; p.drone = null;
+      const s = sp[i % sp.length], k = Math.floor(i / sp.length), a = k * 1.3;
+      this.placePlayer(p, s.x + Math.cos(s.yaw) * a, s.y, s.z + Math.sin(s.yaw) * a, s.yaw);
+    });
+    this.broadcast({ t: 'loadout' });
+    this.setGates(true);
+    this.setPhase('warm', RULES.warmTime);
+  }
+
+  endWarm() {
+    this.setGates(false);
+    for (const p of this.players.values()) { p.op = null; p.ready = !!p.bot; p.alive = false; p.device = null; p.drone = null; p.fireHeld = false; p.cmds = []; }
+    this.enterPick();
+  }
+
+  // Eingänge sperren/freigeben. Das Ereignis geht an alle Clients; im Weltprotokoll bleibt nur der aktuelle Zustand,
+  // damit Spieler, die später beitreten, die Sperren ebenfalls bekommen.
+  setGates(on) {
+    const e = { e: 'gt', on: !!on };
+    this.world.apply(e); this.ev(e, null);
+    this.worldLog = this.worldLog.filter(x => x.e !== 'gt');
+    if (on) this.worldLog.push(e);
+  }
+
+  assignOps() {
+    for (const side of [0, 1]) {
+      const list = [...this.players.values()].filter(p => p.side === side);
+      for (const p of list) if (!p.op || (OPERATORS[p.op] && OPERATORS[p.op].team !== side)) {
+        const free = opsOfTeam(side).filter(o => !list.some(q => q.op === o)); p.op = free[Math.floor(Math.random() * free.length)];
+      }
+    }
   }
 
   setPhase(ph, dur) {
@@ -177,12 +224,7 @@ export class Room {
 
   beginPrep() {
     // Nicht gewählte Operatoren zuteilen (Bots + untätige Spieler)
-    for (const side of [0, 1]) {
-      const list = [...this.players.values()].filter(p => p.side === side);
-      for (const p of list) if (!p.op || (OPERATORS[p.op] && OPERATORS[p.op].team !== side)) {
-        const free = opsOfTeam(side).filter(o => !list.some(q => q.op === o)); p.op = free[Math.floor(Math.random() * free.length)];
-      }
-    }
+    this.assignOps();
     this.broadcast(this.picksMsg());
     for (const p of this.players.values()) { this.applyLoadout(p); p.ready = false; }
     this.broadcast({ t: 'loadout' });
@@ -233,7 +275,8 @@ export class Room {
     // Phasen
     this.phaseT -= dt;
     if (this.phaseT <= 0) {
-      if (this.phase === 'pick') this.beginPrep();
+      if (this.phase === 'warm') this.endWarm();
+      else if (this.phase === 'pick') this.beginPrep();
       else if (this.phase === 'prep') this.beginAction();
       else if (this.phase === 'action') this.endRound(TEAM_DEF, 'Zeit abgelaufen');
       else if (this.phase === 'roundend') {
@@ -245,7 +288,7 @@ export class Room {
     // Spieler
     for (const p of this.players.values()) {
       p.budget = Math.min(0.5, p.budget + real);
-      if (p.bot) { if (p.alive) this.botTick(p, dt); }
+      if (p.bot) { if (p.alive && this.phase !== 'warm') this.botTick(p, dt); }
       else this.processCmds(p);
       if (p.alive) this.updatePlayer(p, dt);
     }
@@ -435,6 +478,7 @@ export class Room {
 
   handleAction(p, a) {
     const clock = p.clock;
+    if (this.phase === 'warm' && !WARM_ACTIONS.has(a)) return;   // Vorbereitung: keine Gadgets, Geräte oder Kampfaktionen
     switch (a) {
       case 'reload': this.startReload(p); break;
       case 'w0': case 'w1': { const i = a === 'w0' ? 0 : 1; if (p.cur !== i && !p.device) { p.cur = i; p.reloadEnd = 0; p.swapEnd = clock + 0.45; } break; }

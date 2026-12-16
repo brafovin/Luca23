@@ -1,4 +1,4 @@
-// FRACTURE POINT – 3D-Modelle (prozedural): Waffen, Hände, Spieler, Drohnen, Gadgets
+// STRYKE – 3D-Modelle (prozedural): Waffen, Hände, Spieler, Drohnen, Gadgets
 // Alle Teile werden pro Material zu wenigen Meshes zusammengeführt (Performance).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

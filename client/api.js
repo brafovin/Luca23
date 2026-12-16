@@ -1,4 +1,4 @@
-// FRACTURE POINT – Client für die Konto-/Shop-API (/api/*). Alles Maßgebliche passiert auf dem Server.
+// STRYKE – Client für die Konto-/Shop-API (/api/*). Alles Maßgebliche passiert auf dem Server.
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 
 // Die Anmeldung läuft über ein HttpOnly-Cookie, das der Browser selbst mitsendet. Es gibt hier bewusst kein Token in JavaScript/localStorage.

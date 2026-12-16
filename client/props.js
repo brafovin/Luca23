@@ -1,4 +1,4 @@
-// FRACTURE POINT – detaillierte prozedurale Props (Möbel, Technik, Fahrzeuge, Pflanzen, Deko)
+// STRYKE – detaillierte prozedurale Props (Möbel, Technik, Fahrzeuge, Pflanzen, Deko)
 // API: buildProp(kind, w, h, d, opts) -> THREE.Group | null
 //   Ursprung = Mitte der Grundfläche, y=0 Boden, Vorderseite = +Z. Das Modell füllt die Box w×h×d.
 //   Breite Möbel (desk, shelf, cabinet …) mit d > 1.25·w werden entlang Z gebaut, Vorderseite dann +X (rot 0).

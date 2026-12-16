@@ -1,4 +1,4 @@
-// FRACTURE POINT – Echtgeld-Zahlung (Stripe Checkout). Der Premium-Pass wird NUR nach serverseitig verifizierter Zahlung freigeschaltet:
+// STRYKE – Echtgeld-Zahlung (Stripe Checkout). Der Premium-Pass wird NUR nach serverseitig verifizierter Zahlung freigeschaltet:
 //  1) Webhook mit geprüfter Signatur (checkout.session.completed), oder
 //  2) Rückkehr-Seite: der Server fragt die Sitzung selbst bei Stripe ab (nie dem Client glauben).
 // Konfiguration (Umgebungsvariablen): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PUBLIC_URL (z. B. https://dein-spiel.de)
@@ -19,7 +19,7 @@ export async function createCheckout(acct, baseUrl) {
     mode: 'payment', 'payment_method_types[0]': 'card',
     success_url: origin + '/?pay=success&session_id={CHECKOUT_SESSION_ID}', cancel_url: origin + '/?pay=cancel',
     'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': premiumInfo.currency, 'line_items[0][price_data][unit_amount]': String(premiumInfo.cents),
-    'line_items[0][price_data][product_data][name]': 'FRACTURE POINT Premium Battle Pass – ' + BP_SEASON.name,
+    'line_items[0][price_data][product_data][name]': 'STRYKE Premium Battle Pass – ' + BP_SEASON.name,
     client_reference_id: acct.id, 'metadata[acct]': acct.id, 'metadata[product]': 'battlepass:' + BP_SEASON.id,
   });
   const r = await fetch(API + '/checkout/sessions', { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/x-www-form-urlencoded' }, body });

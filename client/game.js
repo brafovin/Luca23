@@ -1,4 +1,4 @@
-// FRACTURE POINT – Spiel-Client: Netzwerk, Prediction, Interpolation, Eingabe, Effekte
+// STRYKE – Spiel-Client: Netzwerk, Prediction, Interpolation, Eingabe, Effekte
 import * as THREE from 'three';
 import { World } from '../shared/world.js';
 import { stepPlayer, newMoveState, stepDrone } from '../shared/move.js';
@@ -150,7 +150,7 @@ export class Game {
   onEvent(e) {
     const W = this.world, A = this.audio, G = this.gfx; if (!W) return;
     switch (e.e) {
-      case 'pd': case 'gl': case 'dr': case 'dd': case 'rf': case 'rod': case 'rodx': case 'bar': case 'barx': case 'shd': case 'shx': {
+      case 'gt': case 'pd': case 'gl': case 'dr': case 'dd': case 'rf': case 'rod': case 'rodx': case 'bar': case 'barx': case 'shd': case 'shx': {
         W.apply(e); G.onWorldEvent(e, G);
         const o = e.e === 'dr' || e.e === 'dd' ? W.openings[e.id] : null;
         if (e.e === 'pd') { const b = W.boxes[e.id]; A.wallBreak && this._near(b, 28) && A.wallBreak({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: (b.z0 + b.z1) / 2 }); }
@@ -438,7 +438,7 @@ export class Game {
     const myTeam = (mySide ^ (this.swapped ? 1 : 0)); const scoreL = this.score[myTeam], scoreR = this.score[1 - myTeam];
     const f = {
       tl: this.tl, phase: this.phase, scoreL, scoreR, colL: SIDE_COL[mySide], colR: SIDE_COL[1 - mySide], cap: this.snap ? this.snap.cap : 0, capState: this.snap ? this.snap.cs : 0, siteName: this.siteName,
-      phaseLabel: { pick: 'OPERATOR-AUSWAHL', prep: mySide === 0 ? 'AUFKLÄRUNG – DROHNEN EINSETZEN' : 'VORBEREITUNG – WÄNDE VERSTÄRKEN', action: mySide === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG', roundend: 'RUNDE BEENDET' }[this.phase] || '',
+      phaseLabel: { warm: 'VORBEREITUNG – GEBÄUDE GESPERRT', pick: 'OPERATOR-AUSWAHL', prep: mySide === 0 ? 'AUFKLÄRUNG – DROHNEN EINSETZEN' : 'VORBEREITUNG – WÄNDE VERSTÄRKEN', action: mySide === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG', roundend: 'RUNDE BEENDET' }[this.phase] || '',
       roster, me, op: this.opId, weapon: wid, side: mySide, reload: me && me.rl > 0 ? 1 - me.rl / this.reloadTotal : 0, gap, showCross: !!(me && me.alive && !dev && this.phase !== 'pick'), prompt,
       build: me && me.bp > 0 ? me.bp : 0, device: dev, jam: dev === 'drone' && me.dr && me.dr.j, flash: this.flashT > 0 ? Math.min(1, this.flashT / Math.max(0.3, this.flashMax || 1) * 1.2) : 0,
       deviceLabel: dev === 'drone' ? `AUFKLÄRUNGSDROHNE<small>WASD Fliegen · Leertaste/Strg Höhe · Linksklick Gegner markieren · Z Beenden</small>` : dev === 'cam' ? `${(this._camList()[clamp(me.ci, 0, 99)] || {}).name || 'KAMERA'} · ${me.ci + 1}/${this._camList().length}<small>Maus: Schwenken · Q/E: Kamera wechseln · Z Beenden</small>` : '',

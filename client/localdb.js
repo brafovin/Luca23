@@ -1,4 +1,4 @@
-// FRACTURE POINT – Speicher des lokalen Modus (ohne Spielserver): ersetzt server/db.js im Browser (Import-Map in index.html).
+// STRYKE – Speicher des lokalen Modus (ohne Spielserver): ersetzt server/db.js im Browser (Import-Map in index.html).
 // Der Fortschritt liegt in localStorage dieses Browsers. Er ist NICHT manipulationssicher und nicht geräteübergreifend –
 // dafür gibt es den Spielserver mit Konten (Startdatei bzw. `npm run play`).
 const KEY = 'fp_local_db_v1';

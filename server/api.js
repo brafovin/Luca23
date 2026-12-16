@@ -1,4 +1,4 @@
-// FRACTURE POINT – HTTP-API (/api/*): Konto, Anmeldung, Shop, Packs, Battle Pass, Zahlung
+// STRYKE – HTTP-API (/api/*): Konto, Anmeldung, Shop, Packs, Battle Pass, Zahlung
 import * as eco from './economy.js';
 import * as auth from './auth.js';
 import { mailConfigured } from './mail.js';

@@ -1,4 +1,4 @@
-// FRACTURE POINT – Renderer: Szene, Welt, Licht, Partikel, Decals
+// STRYKE – Renderer: Szene, Welt, Licht, Partikel, Decals
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex } from './textures.js';
@@ -108,6 +108,7 @@ export class Gfx {
 
   // ------------------------------------------------------------ Welt aufbauen
   clearWorld() {
+    if (this.gateGroup) { this.scene.remove(this.gateGroup); this.gateGroup = null; }
     for (const g of [this.world, this.dyn]) { while (g.children.length) { const c = g.children.pop(); c.traverse?.(o => { if (o.geometry && o.geometry !== this.geoBox) o.geometry.dispose(); }); } }
     this.inst = new Map(); this.doors = []; this.windows = []; this.plates = new Map(); this.barrs = new Map(); this.shields = new Map(); this.camMeshes = new Map();
   }
@@ -290,9 +291,32 @@ export class Gfx {
       if (o.t === 'door') { const d = this.doors[o.id]; d.target = o.open ? 1 : 0; d.ang = d.target; this._doorApply(d); d.mesh.visible = !o.destroyed; }
       if (o.t === 'window') { const w = this.windows[o.id]; w.visible = !o.broken; }
     }
-    this.clearDynamic();
+    this.clearDynamic(); this._gates(false);
     for (const u of W.units) if (u.rf) this._plate(u);
     for (const b of W.dyn.values()) { if (b.k === 'barr') this._barr(b); if (b.k === 'shield') this._shield(b); }
+  }
+  // Absperrungen der Gebäudeeingänge (Vorbereitungsphase). Die Kollision kommt aus World ('gt'); hier nur die Darstellung.
+  _gates(on) {
+    const W = this.W; if (!W || !W.meta.gates) return;
+    if (!this.gateGroup) {
+      this.gateGroup = new THREE.Group(); this.gateGroup.visible = false; this.scene.add(this.gateGroup);
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d');
+      c.fillStyle = '#15191f'; c.fillRect(0, 0, 256, 256);
+      c.save(); c.beginPath(); c.rect(0, 0, 256, 256); c.clip(); c.fillStyle = '#ff9b2e';
+      for (let i = -256; i < 512; i += 48) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 24, 0); c.lineTo(i + 24 - 256, 256); c.lineTo(i - 256, 256); c.closePath(); c.fill(); }
+      c.restore(); c.fillStyle = '#15191f'; c.fillRect(0, 84, 256, 88); c.fillStyle = '#ff9b2e'; c.font = '800 38px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GESPERRT', 128, 128);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const panel = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.35 }), steel = this.mat('steel');
+      for (const g of W.meta.gates) {
+        const o = new THREE.Group(); const hh = 2.3;
+        const m = new THREE.Mesh(this.geoBox, panel); m.scale.set(g.w, hh, 0.07); m.position.y = hh / 2; m.castShadow = m.receiveShadow = true; o.add(m);
+        for (const sx of [-1, 1]) { const f = new THREE.Mesh(this.geoBox, steel); f.scale.set(0.09, hh + 0.06, 0.12); f.position.set(sx * (g.w / 2 + 0.02), hh / 2, 0); o.add(f); }
+        const t = new THREE.Mesh(this.geoBox, steel); t.scale.set(g.w + 0.2, 0.09, 0.12); t.position.y = hh; o.add(t);
+        o.position.set(g.x + g.ox * 0.2, g.y, g.z + g.oz * 0.2); if (!g.alongX) o.rotation.y = Math.PI / 2;
+        this.gateGroup.add(o);
+      }
+    }
+    this.gateGroup.visible = !!on;
   }
   clearDynamic() {
     for (const m of this.plates.values()) this.dyn.remove(m); this.plates.clear();
@@ -327,6 +351,7 @@ export class Gfx {
     const W = this.W;
     switch (ev.e) {
       case 'pd': { const b = W.boxes[ev.id]; if (!b) break; this._setBox(b, false); const u = W.units[b.unit]; if (u && this.plates.has(u.id)) { this.dyn.remove(this.plates.get(u.id)); this.plates.delete(u.id); } fx && fx.debris((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2, b.mat === 'brick' ? 0x8a4a3a : 0xcfc8b8, 7); break; }
+      case 'gt': this._gates(ev.on); break;
       case 'gl': { const b = W.boxes[ev.id]; const w = this.windows[b.opening]; if (w) { w.visible = false; fx && fx.glass((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); } break; }
       case 'dr': { const d = this.doors[ev.id]; if (d) d.target = ev.open ? 1 : 0; break; }
       case 'dd': { const d = this.doors[ev.id]; if (d) { d.mesh.visible = false; fx && fx.debris(d.rec.x, d.rec.y + 1.1, d.rec.z, 0x8a6238, 12); } break; }

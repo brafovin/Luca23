@@ -1,4 +1,4 @@
-// FRACTURE POINT – 2D-Vorschaubilder für Shop/Inventar (zur Laufzeit gezeichnet, nach Look-Parametern der Gegenstände)
+// STRYKE – 2D-Vorschaubilder für Shop/Inventar (zur Laufzeit gezeichnet, nach Look-Parametern der Gegenstände)
 import { RARITY, PACKS } from '../shared/shop.js';
 
 const cache = new Map();

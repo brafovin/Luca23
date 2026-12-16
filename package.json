@@ -1,7 +1,7 @@
 {
-  "name": "fracture-point",
+  "name": "stryke",
   "version": "1.0.0",
-  "description": "FRACTURE POINT – taktischer 5v5 Multiplayer-FPS (Browser)",
+  "description": "STRYKE – taktischer 5v5 Multiplayer-FPS (Browser)",
   "type": "module",
   "main": "server/server.js",
   "scripts": {

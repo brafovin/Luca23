@@ -1,4 +1,4 @@
-// FRACTURE POINT – Einstiegspunkt
+// STRYKE – Einstiegspunkt
 import { createLocalSocket } from './localnet.js';
 import { Gfx } from './gfx.js';
 import { Audio } from './audio.js';
@@ -86,6 +86,7 @@ function handle(m) {
       if (m.phase === 'pick') { autoPicked = false; pickEnd = performance.now() + m.dur * 1000; updatePick(); document.exitPointerLock(); }
       else {
         if (ui.screens.pick) { ui.remove('pick'); }
+        if (m.phase === 'warm') { audio.horn(); ensureLock(); }
         if (m.phase === 'prep') { hud.say(game.side === 0 ? 'AUFKLÄRUNG' : 'VORBEREITUNG', game.side === 0 ? 'Drohnen einsetzen (Z) – Verteidiger markieren' : 'Wände verstärken (B) · Fenster barrikadieren', 3500); audio.horn(); ensureLock(); }
         if (m.phase === 'action') { hud.say(game.side === 0 ? 'ANGRIFF!' : 'VERTEIDIGEN!', `Ziel: ${esc(game.siteName)}`, 2800); audio.horn(); }
       }

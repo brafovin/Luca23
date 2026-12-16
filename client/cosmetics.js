@@ -1,4 +1,4 @@
-// FRACTURE POINT – Kosmetik-Darstellung: Waffen-Skins (Shader-Muster), Charakter-Skins, Outfits, Anhänger, Emotes
+// STRYKE – Kosmetik-Darstellung: Waffen-Skins (Shader-Muster), Charakter-Skins, Outfits, Anhänger, Emotes
 // Datenquelle: shared/shop.js (look-Parameter je Gegenstand). Alles prozedural, ohne Bilddateien.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

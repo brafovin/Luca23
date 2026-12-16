@@ -1,4 +1,4 @@
-// FRACTURE POINT – Menüs, Lobby, Operator-Auswahl, Pause, Einstellungen
+// STRYKE – Menüs, Lobby, Operator-Auswahl, Pause, Einstellungen
 import { OPERATORS, WEAPONS, GADGETS, opsOfTeam, TEAM_NAMES } from '../shared/data.js';
 import { el, esc } from './hud.js';
 
@@ -15,7 +15,7 @@ export class UI {
   menu(settings, maps, err) {
     const n = el('div', 'screen');
     n.innerHTML = `<div class="menu">
-      <div><div class="logo">FRACTURE<span>POINT</span><small>TAKTISCHER 5 GEGEN 5 SHOOTER</small></div>
+      <div><div class="logo">STRYKE<small>TAKTISCHER 5 GEGEN 5 SHOOTER</small></div>
         <p class="tag">Zwei Teams, ein Gebäude. Angreifer schicken Drohnen, brechen Wände auf und sichern das Objekt – Verteidiger verstärken, verbarrikadieren und stellen Fallen. Jede Wand ist eine Entscheidung. Jeder Operator hat eigene Waffen und Gadgets.</p>
         <div class="keys" style="margin-top:26px">
           <b>WASD</b><span>Bewegen · Shift Sprint · Strg Ducken</span><b>Maus</b><span>Zielen · Rechtsklick ADS</span>

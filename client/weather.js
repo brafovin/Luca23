@@ -1,4 +1,4 @@
-// FRACTURE POINT – Himmel, Wetter und Tageslicht (Wolken, Regen, Nebel, Blitze)
+// STRYKE – Himmel, Wetter und Tageslicht (Wolken, Regen, Nebel, Blitze)
 import * as THREE from 'three';
 import { pbr, MATERIAL_DEFS } from './materials.js';
 

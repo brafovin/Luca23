@@ -1,4 +1,4 @@
-// FRACTURE POINT – lokale Variante der /api-Routen für Shop, Battle Pass, Missionen, Inventar und Profil.
+// STRYKE – lokale Variante der /api-Routen für Shop, Battle Pass, Missionen, Inventar und Profil.
 // Läuft im Browser, wenn kein Spielserver erreichbar ist (z. B. Vercel/statisches Hosting). Nutzt dieselbe Wirtschaftslogik
 // wie der Server (server/economy.js), speichert aber nur in diesem Browser. Premium-Zahlung und Mehrspieler bleiben dem Server vorbehalten.
 import * as eco from '../server/economy.js';

@@ -1,4 +1,4 @@
-// FRACTURE POINT – 3D-Lobby: animierter Operator mit Skins vor einem atmosphärischen Briefing-Hangar
+// STRYKE – 3D-Lobby: animierter Operator mit Skins vor einem atmosphärischen Briefing-Hangar
 // Eigener WebGL-Renderer/Canvas (läuft nur, solange sichtbar). Verwendung:
 //   const lobby = new Lobby3D(document.body); lobby.setOperator('ram', 0); lobby.setLoadout({...}); lobby.show(true);
 import * as THREE from 'three';

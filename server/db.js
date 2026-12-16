@@ -1,4 +1,4 @@
-// FRACTURE POINT – dauerhafte JSON-Datenbank (atomares Schreiben, Dateirechte 0600, rollierendes Backup).
+// STRYKE – dauerhafte JSON-Datenbank (atomares Schreiben, Dateirechte 0600, rollierendes Backup).
 // Speicherort: data/db.json (nicht über HTTP erreichbar), anpassbar per FP_DB.
 // Hinweis: Eine einzelne JSON-Datei reicht für einen Spielserver-Prozess. Für mehrere Instanzen wird eine echte Datenbank (z. B. PostgreSQL) benötigt.
 import fs from 'fs';

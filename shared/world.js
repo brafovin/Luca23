@@ -1,4 +1,4 @@
-// FRACTURE POINT – Welt: zerstörbare Geometrie, Raycasts, Kollision
+// STRYKE – Welt: zerstörbare Geometrie, Raycasts, Kollision
 import { MAPS } from './maps.js';
 
 export const FLOOR_H = 3.2, WALL_H = 3.0, CELL = 2;
@@ -18,9 +18,31 @@ export class World {
     this._stamp = 1;
     this.grid = new Map();
     this._build();
+    this._buildGrid();
+    this._buildGates();
     this.baseCount = this.boxes.length;
     this._snapshotBase();
     this._buildGrid();
+  }
+
+  // Eingangssperren: In jedem Durchgang zwischen Außenbereich und überdachtem Gebäude liegt eine
+  // unsichtbare, standardmäßig nicht-solide Sperre. Das Ereignis { e: 'gt', on } schaltet alle gleichzeitig
+  // (Server und Client identisch). Der Gebäudeteil wird daran erkannt, dass über dem Durchgang
+  // auf einer Seite eine Decke bzw. ein Dach liegt und auf der anderen nicht.
+  _buildGates() {
+    this.meta.gates = [];
+    const roofed = (x, z, y) => { let hit = false; this.queryAABB(x - 0.05, y + 2.6, z - 0.05, x + 0.05, y + 40, z + 0.05, b => { if (b.mat !== 'invis') { hit = true; return true; } }); return hit; };
+    for (const o of this.openings) {
+      if (o.t === 'window') continue;
+      const n = o.alongX ? [0, 1] : [1, 0];
+      const rp = roofed(o.x + n[0], o.z + n[1], o.y);
+      if (rp === roofed(o.x - n[0], o.z - n[1], o.y)) continue;
+      const sg = rp ? -1 : 1;   // Richtung nach draußen (zur nicht überdachten Seite)
+      const hw = o.w / 2 + 0.06, t = 0.34, y1 = o.y + FLOOR_H;
+      const b = o.alongX ? this._box('static', o.x - hw, o.y, o.z - t, o.x + hw, y1, o.z + t, 'invis', { gate: true }) : this._box('static', o.x - t, o.y, o.z - hw, o.x + t, y1, o.z + hw, 'invis', { gate: true });
+      b.solid = false;
+      this.meta.gates.push({ id: b.id, x: o.x, y: o.y, z: o.z, w: o.w, alongX: o.alongX, op: o.id, ox: n[0] * sg, oz: n[1] * sg });
+    }
   }
 
   // ---------------------------------------------------------------- Aufbau
@@ -241,6 +263,7 @@ export class World {
   // Wende ein Welt-Ereignis an (Server und Client identisch)
   apply(ev) {
     switch (ev.e) {
+      case 'gt': { for (const g of this.meta.gates) this.boxes[g.id].solid = !!ev.on; break; }
       case 'pd': { const b = this.boxes[ev.id]; if (b) { b.solid = false; b.hp = 0; } break; }
       case 'gl': { const b = this.boxes[ev.id]; if (b) { b.solid = false; this.openings[b.opening].broken = true; } break; }
       case 'dr': { const o = this.openings[ev.id]; if (o) { o.open = ev.open; this.boxes[o.box].solid = !ev.open; } break; }

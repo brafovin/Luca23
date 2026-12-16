@@ -1,4 +1,4 @@
-// FRACTURE POINT – Konten, Coins, Shop, Packs, Battle Pass, Missionen (alles serverseitig maßgeblich)
+// STRYKE – Konten, Coins, Shop, Packs, Battle Pass, Missionen (alles serverseitig maßgeblich)
 import { db, save } from './db.js';
 import { AVATARS, DEFAULT_AVATAR, ITEM, ITEMS, PACKS, RARITY, SLOTS, DEFAULT_EQUIP, DEFAULT_OWNED, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, LEVEL_MAX, levelXp, levelReward,
   MISSION_POOL, CHALLENGES, ROUND_COINS, ROUND_XP, MAX_ROUND_AWARDS_PER_MATCH, PREMIUM_PRICE_CENTS, PREMIUM_CURRENCY, packPool } from '../shared/shop.js';
@@ -19,7 +19,7 @@ export const DAILY_ROUND_COIN_CAP = 1500;   // Schutz vor Coin-Farming (AFK/Bot-
 // ---------------------------------------------------------------- Konten (Anmeldung/Sitzungen/Passwörter: siehe auth.js)
 export const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ');
 export const validName = n => /^[A-Za-z0-9ÄÖÜäöüß_\- ]{3,16}$/.test(n);
-const RESERVED = new Set(['admin', 'administrator', 'system', 'server', 'moderator', 'support', 'staff', 'root', 'gast', 'guest', 'spieler', 'fracturepoint', 'fracture point']);
+const RESERVED = new Set(['admin', 'administrator', 'system', 'server', 'moderator', 'support', 'staff', 'root', 'gast', 'stryke', 'guest', 'spieler', 'fracturepoint', 'fracture point']);
 export const reservedName = n => RESERVED.has(n.toLowerCase());
 
 // Legt ein neues Konto mit Startwerten an. pw ist ein fertiger Passwort-Hash-Datensatz (auth.js), email wird dort geprüft.

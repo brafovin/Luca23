@@ -1,4 +1,4 @@
-// FRACTURE POINT – Karten. Koordinaten in Metern, Y = oben, Z nach Süden.
+// STRYKE – Karten. Koordinaten in Metern, Y = oben, Z nach Süden.
 // yaw 0 = blickt nach -Z (Norden), PI/2 = -X (Westen), PI = +Z (Süden), -PI/2 = +X (Osten)
 import { buildCampus, CAMPUS_ROOMS } from './campus.js';
 const PI = Math.PI;

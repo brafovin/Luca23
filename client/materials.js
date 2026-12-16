@@ -1,4 +1,4 @@
-// FRACTURE POINT – gemeinsame PBR-Materialbibliothek (prozedurale Texturen)
+// STRYKE – gemeinsame PBR-Materialbibliothek (prozedurale Texturen)
 // Nutzung: import { pbr, solid } from './materials.js';  const m = pbr('wood_dark');
 import * as THREE from 'three';
 import { texSet } from './textures.js';

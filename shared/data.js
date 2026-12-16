@@ -1,4 +1,4 @@
-// FRACTURE POINT – gemeinsame Spieldaten (Server + Client)
+// STRYKE – gemeinsame Spieldaten (Server + Client)
 export const TICK = 30;            // Server-Tickrate
 export const SNAP_RATE = 20;       // Snapshots / s
 export const TEAM_ATK = 0, TEAM_DEF = 1;
@@ -6,7 +6,7 @@ export const TEAM_NAMES = ['VANGUARD', 'BASTION'];
 export const TEAM_ROLE = ['ANGREIFER', 'VERTEIDIGER'];
 
 export const RULES = {
-  pickTime: 14, prepTime: 40, actionTime: 180, endTime: 6, roundsToWin: 4, maxRounds: 7, swapAfter: 3,
+  warmTime: 15, pickTime: 14, prepTime: 40, actionTime: 180, endTime: 6, roundsToWin: 4, maxRounds: 7, swapAfter: 3,
   captureTime: 8, captureRadius: 2.6,
 };
 

@@ -1,4 +1,4 @@
-// FRACTURE POINT – Nachbearbeitung: Ambient Occlusion (GTAO), Bloom, Tonemapping, Kantenglättung
+// STRYKE – Nachbearbeitung: Ambient Occlusion (GTAO), Bloom, Tonemapping, Kantenglättung
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';

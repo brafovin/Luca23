@@ -1,4 +1,4 @@
-// FRACTURE POINT – Ego-Perspektive: Waffe, Arme, Animationen (prozedural)
+// STRYKE – Ego-Perspektive: Waffe, Arme, Animationen (prozedural)
 import * as THREE from 'three';
 import { buildWeapon, solveArm, buildKnife, buildGadget, buildHand, buildLimb, fabric, paint } from './models.js';
 import { WEAPONS, OPERATORS } from '../shared/data.js';

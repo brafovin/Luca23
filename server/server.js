@@ -1,4 +1,4 @@
-// FRACTURE POINT – HTTP + WebSocket Server
+// STRYKE – HTTP + WebSocket Server
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -50,7 +50,7 @@ wss.on('connection', handleConnection);
 
 import { mailConfigured } from './mail.js';
 server.listen(PORT, () => {
-  console.log(`FRACTURE POINT läuft auf http://localhost:${PORT}`);
+  console.log(`STRYKE läuft auf http://localhost:${PORT}`);
   console.log(`[konto] E-Mail-Versand: ${mailConfigured() ? 'SMTP aktiv' : 'NICHT konfiguriert (SMTP_URL fehlt) – Mails landen nur in data/outbox.log'} · Bestätigung der E-Mail vor Login: ${auth.verifyRequired() ? 'erforderlich' : 'nicht erzwungen'}`);
   if (mailConfigured() && !process.env.FP_BASE_URL) console.warn('[konto] FP_BASE_URL fehlt: Mail-Links können nicht erzeugt werden. Beispiel: FP_BASE_URL=https://spiel.example.com');
 });

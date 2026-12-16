@@ -1,4 +1,4 @@
-# FRACTURE POINT
+# STRYKE
 
 Taktischer 5-gegen-5-Multiplayer-Shooter im Browser (First Person, Three.js) mit autoritativem Node.js-Server.
 Angreifer (**VANGUARD**) gegen Verteidiger (**BASTION**): Drohnen aufklären, Wände aufbrechen, Ziel sichern.
@@ -24,6 +24,19 @@ Test des Starters und aller API-Endpunkte: `node tools/startcheck.js`.
 
 Mehrspieler: Raum erstellen und den Code weitergeben, oder „Schnellspiel“. „Solo“ startet ein Match gegen Bots.
 Leere Plätze füllen Bots; Spieler können jederzeit einen Bot ersetzen.
+
+
+## Vorbereitungsphase (15 Sekunden)
+
+Beim Start eines Matches beginnt sofort eine Vorbereitungsphase von genau 15 Sekunden (`RULES.warmTime` in `shared/data.js`):
+
+- Alle Spieler (und Bots) stehen im Freien und können sich frei bewegen und springen.
+- Alle Gebäudeeingänge sind gesperrt. Das erledigt der Server: `World._buildGates()` legt in jedem Durchgang zwischen Außenbereich und überdachtem Gebäude eine Sperre an; `{ e: 'gt', on }` schaltet alle gleichzeitig. Die Spielerbewegung (Server und Client-Vorhersage) nutzt dieselbe Kollision. Auf dem Bildschirm sieht man gestreifte „GESPERRT“-Absperrungen.
+- Waffen, Schaden, Gadgets und Geräte sind in dieser Phase aus (serverseitig).
+- Der Countdown (15 → 0) wird vom Server geführt und mit jedem Snapshot gesendet, deshalb ist er für alle synchron. Wer später beitritt, bekommt die verbleibende Zeit und die Sperren.
+- Danach geben die Server die Gebäude frei, und die normale Runde beginnt (Operator-Wahl → Aufklärung/Verstärken → Kampf).
+
+Test: `PORT=3300 FP_DEBUG=1 node server/server.js`, dann `URL=ws://localhost:3300 node tools/warmcheck.js [karte]`.
 
 ## Spielprinzip
 
@@ -113,7 +126,7 @@ Betrieb (Umgebungsvariablen):
 
 ```bash
 SMTP_URL=smtps://user:pass@smtp.example.com   # Mailversand (nodemailer). Ohne: Mails werden NICHT versendet, nur in data/outbox.log geschrieben
-MAIL_FROM="FRACTURE POINT <no-reply@dein-spiel.de>"
+MAIL_FROM="STRYKE <no-reply@dein-spiel.de>"
 FP_BASE_URL=https://dein-spiel.de             # Pflicht mit SMTP: Basis für Links in Mails (nie aus dem Host-Header gebaut)
 FP_TRUST_PROXY=1                              # hinter Reverse-Proxy: echte Client-IP aus X-Forwarded-For (sonst teilen sich alle die Proxy-IP)
 FP_COOKIE_SECURE=1                            # Secure-Cookie erzwingen (bei HTTPS-Terminierung im Proxy ohne X-Forwarded-Proto)
