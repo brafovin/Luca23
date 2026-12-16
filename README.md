@@ -44,6 +44,25 @@ Die Startseite fragt `/api/status` und `/api/me` ab: Angemeldete Spieler sehen �
 
 Test aller Verlinkungen: `PORT=3300 node server/server.js`, dann `BASE=http://localhost:3300 node tools/sitecheck.js`.
 
+## Einstellungen
+
+Menü → ⚙ oder Pause → „Einstellungen“ (Tabs): **Steuerung**, **Maus & Kamera**, **Grafik**, **Audio**.
+
+- **Tastenbelegung:** Jede Aktion (Bewegung, Springen, Ducken, Schießen, Zielen, Nachladen, Waffen, Gadgets, Benutzen, Drohne, Ping, Emote, Chat, Scoreboard, Taktikkarte …) hat zwei Belegungen; auch Maustasten sind möglich. Klick auf das Feld, dann Taste drücken; `Esc` bricht ab, `Rücktaste` entfernt. Belegte Tasten werden getauscht, `Esc`/`F5`/`F11`/`F12` sind gesperrt. Anzeigen im Spiel (Gadget-Leiste, Hinweise, Drohnen-Hilfe) zeigen die eigenen Tasten.
+- **Maus & Kamera:** Gesamtempfindlichkeit, horizontal und vertikal getrennt, Zielempfindlichkeit, Kamera-Drehgeschwindigkeit für Drohne und Kameras, Sichtfeld, Y-Achse invertieren.
+- **Grafik:** Qualität, Wetter, Vollbild (auch F11; ist es gespeichert, startet es nach dem ersten Klick wieder im Vollbild – Browser erlauben es nur nach einer Eingabe).
+- **Audio:** Soundlautstärke (Effekte) und Musiklautstärke getrennt. Die Musik ist prozedural (Menü ruhig, im Match mit Puls).
+- **„Standard wiederherstellen“** setzt alles zurück. Jede Änderung wirkt sofort.
+- **Speicherung:** Browser (`localStorage`) und – bei angemeldeten Spielern – im Konto auf dem Server (`POST /api/me/settings`, geprüft in `shared/settings.js`: Wertebereiche, nur bekannte Tasten/Aktionen, nichts anderes wird übernommen). Nach der Anmeldung auf einem anderen Gerät gelten die Kontoeinstellungen. Test: `BASE=http://localhost:3300 node tools/settingscheck.js`.
+
+## Bots und Balance
+
+- **Lebenspunkte:** alle Operatoren haben ×1,5 (`HP_SCALE` in `shared/data.js`); Bots im Team eines Menschen zusätzlich +20 %.
+- **Mitspieler (Bots im Team eines Menschen):** zielen und reagieren besser, gehen als Rudel mit dem Menschen vor (Begleitschutz, kein Vorpreschen), unterstützen Mitspieler in Bedrängnis, nutzen gemeldete Gegnerpositionen (Mensch, Drohnenmarkierungen, andere Bots) und gehen bei Beschuss, geringer Gesundheit oder Nachladen in Deckung (nahe Position ohne Sichtlinie zum Gegner).
+- **Gegner:** reagieren erst nach 0,3–0,8 s, drehen langsamer, haben ein engeres Sichtfeld und einen Zielfehler, der mit Entfernung, eigener und fremder Bewegung wächst und nur langsam abklingt – sie zielen nicht sofort perfekt. Die Feinabstimmung steht in `BALANCE` (`server/bot.js`, getrennt nach Angriff/Verteidigung).
+- **Startpunkte:** Angreifer bevorzugt ohne Sichtlinie zu den Verteidiger-Startpunkten, zufällige Reihenfolge; Verteidiger an zufälligen, nie doppelten Punkten und mit Blick zum Angreifer-Zugang.
+- Wegsuche ist begrenzt (eine pro Server-Tick, siehe Abschnitt Performance), die Balance lässt sich mit einer Simulation ohne Netzwerk prüfen (Raum direkt mit Bots laufen lassen).
+
 ## Rundenablauf und Vorbereitungsphase (15 Sekunden)
 
 Jede Runde läuft in genau drei Phasen, alle vom Server gesteuert (`Room.tick`, Phasenzeiten in `RULES`, `shared/data.js`):

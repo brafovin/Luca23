@@ -2,7 +2,7 @@
 import { World } from '../shared/world.js';
 import { getNav } from '../shared/nav.js';
 import { stepPlayer, newMoveState, stepFly, stepDrone, findDroneSpot } from '../shared/move.js';
-import { moveMul, WEAPONS, OPERATORS, OP_LIST, opsOfTeam, RULES, PLAYER, BOT_NAMES, clamp, TEAM_ATK, TEAM_DEF } from '../shared/data.js';
+import { moveMul, WEAPONS, OPERATORS, OP_LIST, opsOfTeam, RULES, HP_SCALE, PLAYER, BOT_NAMES, clamp, TEAM_ATK, TEAM_DEF } from '../shared/data.js';
 import { MAP_IDS } from '../shared/maps.js';
 import { Bot } from './bot.js';
 import { ITEM } from '../shared/shop.js';
@@ -151,7 +151,7 @@ export class Room {
   startRound() {
     this.round++;
     if (this.round === RULES.swapAfter + 1) this.swapped = true;
-    this.world.reset(); this.worldLog = []; this.gadgets.clear(); this.projs.length = 0; this.marks = [new Map(), new Map()]; this.capture = 0; this.roundResult = null; this.noises = [];
+    this.callouts = [new Map(), new Map()]; this.world.reset(); this.worldLog = []; this.gadgets.clear(); this.projs.length = 0; this.marks = [new Map(), new Map()]; this.capture = 0; this.roundResult = null; this.noises = [];
     this.siteIdx = Math.floor(Math.random() * this.world.meta.sites.length); this.site = this.world.meta.sites[this.siteIdx];
     for (const p of this.players.values()) {
       const side = this.sideOf(p.team);
@@ -218,17 +218,29 @@ export class Room {
     this.phase = ph; this.phaseT = dur; this.broadcast({ t: 'phase', phase: ph, dur, round: this.round, score: this.score });
   }
 
+  // Startpunkte: Angreifer bevorzugt an Punkten ohne Sichtlinie zu den Verteidiger-Startpunkten (kein Spawn-Beschuss), in zufälliger Reihenfolge;
+  // Verteidiger nehmen zufällige Startpunkte des Ziels (nie dieselbe Stelle doppelt) und schauen zum Zugang der Angreifer.
   spawnAll(preview) {
-    const atk = [...this.players.values()].filter(p => p.side === TEAM_ATK), def = [...this.players.values()].filter(p => p.side === TEAM_DEF);
-    const sp = this.world.meta.attackerSpawns;
-    atk.forEach((p, i) => { const s = sp[i % sp.length]; const o = Math.floor(i / sp.length) * 1.2; this.placePlayer(p, s.x + o, s.y, s.z, s.yaw); });
-    def.forEach((p, i) => { const s = this.site.spawns[i % this.site.spawns.length]; this.placePlayer(p, s[0], s[1], s[2], Math.random() * 6.28); });
+    const sh = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const atk = sh([...this.players.values()].filter(p => p.side === TEAM_ATK)), def = sh([...this.players.values()].filter(p => p.side === TEAM_DEF));
+    const W = this.world, sp = this.world.meta.attackerSpawns, dsp = this.site.spawns;
+    const exposed = s => dsp.some(d => Math.hypot(s.x - d[0], s.z - d[2]) < 40 && W.los(s.x, 1.6, s.z, d[0], d[1] + 1.6, d[2]));
+    const safe = sh(sp.filter(s => !exposed(s))), risky = sh(sp.filter(s => exposed(s))), order = safe.concat(risky);
+    atk.forEach((p, i) => { const s = order[i % order.length]; const o = Math.floor(i / order.length) * 1.2; this.placePlayer(p, s.x + o, s.y, s.z, s.yaw); });
+    const cx = sp.reduce((a, s) => a + s.x, 0) / sp.length, cz = sp.reduce((a, s) => a + s.z, 0) / sp.length;
+    const spots = sh(dsp);
+    def.forEach((p, i) => {
+      const s = spots[i % spots.length], k = Math.floor(i / spots.length); let x = s[0], z = s[2];
+      if (k) { x += Math.cos(k * 2.1) * 1.3; z += Math.sin(k * 2.1) * 1.3; }   // mehr Verteidiger als Startpunkte: seitlich versetzt
+      const face = Math.atan2(-(cx - x), -(cz - z)) + (Math.random() - 0.5) * 1.2;
+      this.placePlayer(p, x, s[1], z, face);
+    });
   }
   placePlayer(p, x, y, z, yaw) { p.ms = newMoveState(x, y, z); p.yaw = yaw; p.pitch = 0; p.alive = true; p.hp = p.maxhp || 100; p.visible = true; p.device = null; }
 
   applyLoadout(p) {
     const op = OPERATORS[p.op || opsOfTeam(p.side)[0]]; p.op = op.id;
-    p.maxhp = op.hp; p.hp = op.hp; p.alive = true; p.cur = 0;
+    p.maxhp = Math.round(op.hp * HP_SCALE * (p.bot && this.ht && this.ht.size === 1 && this.ht.has(p.team) ? 1.2 : 1)); p.hp = p.maxhp;   // Mitspieler-Bots: +20 % Lebenspunkte (überleben den ersten Kontakt) p.alive = true; p.cur = 0;
     p.weapons = [op.primary, op.secondary].map(id => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
     p.g1 = { id: op.g1[0], n: op.g1[1] }; p.g2 = { id: op.g2[0], n: op.g2[1] };
     p.rf = p.side === TEAM_DEF ? (op.rf || 2) : 0; p.barr = p.side === TEAM_DEF ? 3 : 0;
@@ -297,8 +309,11 @@ export class Room {
         this.startRound();
       }
     }
+    // Teamwissen: Menschen, Drohnen-Markierungen und Bots melden gesehene Gegner (Bots reagieren darauf – gemeinsame Aufklärung)
+    this.ht = new Set(this.humans().map(h => h.team));
+    this._coT = (this._coT || 0) - dt; if (this._coT <= 0) { this._coT = 0.4; this.updateCallouts(); }
     // Spieler
-    this.pathBudget = 1;   // Wegsuchen pro Tick (siehe bot.js)
+    this.pathBudget = 1; this.coverBudget = 2;   // Wegsuchen / Deckungssuchen pro Tick (siehe bot.js)
     for (const p of this.players.values()) {
       p.budget = Math.min(0.5, p.budget + real);
       if (p.bot) { if (p.alive && this.phase !== 'warm') this.botTick(p, dt); }
@@ -313,6 +328,21 @@ export class Room {
     this.flushEvents();
     this.snapAcc += dt; this.statsT = (this.statsT || 0) + dt; if (this.statsT > 1.5) { this.statsT = 0; this.broadcast({ t: 'stats', rows: this.scoreRows() }); }
     if (this.snapAcc >= 0.05) { this.snapAcc = 0; this.sendSnapshots(); }
+  }
+
+  // Gesehene Gegner je Seite: callouts[seite] = Map(gegnerId → {x,y,z,t}); Bots lesen daraus, Menschen und Drohnenmarkierungen liefern Daten
+  updateCallouts() {
+    if (this.phase !== 'action') return; const W = this.world, T = this.time;
+    if (!this.callouts) this.callouts = [new Map(), new Map()];
+    for (const m of this.callouts) for (const [id, c] of m) if (T - c.t > 6) m.delete(id);
+    for (const h of this.humans()) {
+      if (!h.alive) continue; const ex = h.ms.x, ey = this.eye(h), ez = h.ms.z;
+      for (const q of this.players.values()) {
+        if (!q.alive || q.side === h.side || Math.hypot(q.ms.x - ex, q.ms.z - ez) > 45) continue;
+        if (W.los(ex, ey, ez, q.ms.x, q.ms.y + 1.4, q.ms.z)) this.callouts[h.side].set(q.id, { x: q.ms.x, y: q.ms.y, z: q.ms.z, t: T });
+      }
+    }
+    for (const side of [0, 1]) for (const [id] of this.marks[side]) { const q = this.players.get(id); if (q && q.alive) this.callouts[side].set(id, { x: q.ms.x, y: q.ms.y, z: q.ms.z, t: T }); }
   }
 
   botTick(p, dt) {

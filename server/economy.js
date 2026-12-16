@@ -2,6 +2,7 @@
 import { db, save } from './db.js';
 import { AVATARS, DEFAULT_AVATAR, ITEM, ITEMS, PACKS, RARITY, SLOTS, DEFAULT_EQUIP, DEFAULT_OWNED, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, LEVEL_MAX, levelXp, levelReward,
   MISSION_POOL, CHALLENGES, ROUND_COINS, ROUND_XP, MAX_ROUND_AWARDS_PER_MATCH, PREMIUM_PRICE_CENTS, PREMIUM_CURRENCY, packPool } from '../shared/shop.js';
+import { sanitize as sanitizeSettings } from '../shared/settings.js';
 
 export class EcoError extends Error { constructor(code, msg, status = 400) { super(msg); this.code = code; this.status = status; } }
 // Zufall über WebCrypto (läuft identisch in Node und im Browser – die Wirtschaft kann auch im lokalen Browser-Modus laufen)
@@ -31,6 +32,14 @@ export function createAccount(name, pw, email = null) {
     mis: { day: '', list: [] }, chal: {}, rids: {}, log: [] };
   db.accounts[id] = acct; db.names[key] = id; log(acct, 'start', STARTER_COINS); save();
   return acct;
+}
+// Spieler-Einstellungen (Steuerung, Empfindlichkeit, Grafik, Audio) gehören zum Konto und werden serverseitig geprüft und gespeichert.
+// patch = teilweises Objekt; null/{} setzt alles auf Standard zurück (reset).
+export function setSettings(a, patch, reset = false) {
+  const clean = sanitizeSettings(patch);
+  a.settings = reset ? {} : { ...(a.settings || {}), ...clean };
+  if (reset && Object.keys(clean).length) a.settings = clean;
+  save(); return a.settings;
 }
 export function setAvatar(a, id) {
   if (!AVATARS.includes(id)) throw new EcoError('bad_avatar', 'Unbekanntes Profilbild.'); a.avatar = id; save(); return { avatar: id };
@@ -183,7 +192,7 @@ export function recordMatch(acctId, key, info) {
 const maskEmail = e => { if (!e) return null; const [l, d] = e.split('@'); return (l.length <= 2 ? l[0] : l.slice(0, 2)) + '***@' + d; };
 export function profile(a) {
   ensureMissions(a);
-  return { id: a.id, name: a.name, avatar: a.avatar || DEFAULT_AVATAR, email: maskEmail(a.email), emailVerified: !!a.emailVerified, created: a.created, level: a.level, xp: a.xp, xpNext: a.level >= LEVEL_MAX ? 0 : levelXp(a.level), coins: a.coins, inv: a.inv, equip: a.equip, tokens: a.tokens,
+  return { id: a.id, name: a.name, avatar: a.avatar || DEFAULT_AVATAR, settings: a.settings || {}, email: maskEmail(a.email), emailVerified: !!a.emailVerified, created: a.created, level: a.level, xp: a.xp, xpNext: a.level >= LEVEL_MAX ? 0 : levelXp(a.level), coins: a.coins, inv: a.inv, equip: a.equip, tokens: a.tokens,
     bp: { season: BP_SEASON.id, xp: a.bp.xp, tier: bpTier(a), premium: a.bp.premium, free: a.bp.free, prem: a.bp.prem },
     missions: a.mis.list.map(m => { const d = MISSION_POOL.find(x => x.id === m.id); return { id: m.id, desc: d.desc, goal: d.goal, prog: m.prog, coins: d.coins, xp: d.xp, claimed: m.claimed }; }),
     challenges: CHALLENGES.map(c => ({ id: c.id, desc: c.desc, goal: c.goal, prog: Math.min(c.goal, a.stats[c.stat] || 0), coins: c.coins, xp: c.xp, claimed: !!a.chal[c.id] })),

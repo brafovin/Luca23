@@ -172,3 +172,19 @@ select option { background:#10151c; }
 .mini { padding:3px 9px; font-size:11px; letter-spacing:.08em; margin-left:6px; vertical-align:middle; }
 .slot em .mini { margin-left:4px; }
 @media (max-height:760px) { .lobby { padding:16px; } .lobby h2 { font-size:22px; } .teams { margin:10px 0; gap:12px; } .slot { padding:6px 10px; margin-bottom:4px; font-size:13px; } .mapcard { padding:8px 10px; } }
+
+/* Einstellungen (Tabs, Tastenbelegung) */
+.pause .card.setcard { width:min(780px,94vw); max-height:92vh; overflow:hidden; display:flex; flex-direction:column; }
+.stabs { display:flex; gap:6px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.stabs button { border:0; border-bottom:3px solid transparent; background:transparent; padding:10px 16px; letter-spacing:.14em; font-size:13px; text-transform:uppercase; }
+.stabs button.on { border-bottom-color:var(--acc); color:#fff; background:rgba(255,176,32,.1); }
+.sbody { overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding:6px 4px 4px 0; min-height:200px; max-height:58vh; }
+.sl { display:flex; align-items:center; gap:10px; } .sl output { width:52px; text-align:right; color:var(--acc); font-variant-numeric:tabular-nums; }
+.sh { display:block; color:var(--mut); font-size:11px; letter-spacing:.04em; } .sh2 { color:var(--mut); font-size:13px; line-height:1.5; }
+.grp { color:var(--acc); font-size:11px; letter-spacing:.3em; text-transform:uppercase; margin:10px 0 2px; }
+.keyrow { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:14px; }
+.keys { display:flex; gap:8px; } .keyb { min-width:128px; padding:7px 10px; font-size:12px; letter-spacing:.06em; background:rgba(255,255,255,.05); }
+.keyb.empty { color:var(--mut); } .keyb.on { background:rgba(255,176,32,.25); border-color:var(--acc); color:#fff; animation:warmpulse 1s ease-in-out infinite; }
+.snote { min-height:20px; font-size:13px; color:var(--acc); } .srow { display:flex; justify-content:space-between; gap:10px; }
+.srow .danger { border-color:#ff6b5a; color:#ff9a8c; }
+@media (max-width:560px) { .keyb { min-width:84px; } .keyrow { flex-wrap:wrap; } }

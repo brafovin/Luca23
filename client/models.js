@@ -590,7 +590,7 @@ export class PlayerModel {
     }
     this.torso.rotation.set(Math.min(0.5, cr * 0.25) + this.pitchTorso(st.pitch) * 0.4, 0, (st.lean || 0) * -0.25, 'YXZ');
     this.torso.rotation.y = Math.sin(this.phase) * 0.06 * Math.min(1, sp / 4) - this.adsK * 0.08;
-    this.head.rotation.x = st.pitch * 0.6;
+    this.head.rotation.set(st.pitch * 0.6, 0, 0);   // y/z jedes Bild zurücksetzen: Idle- und Emote-Überlagerungen addieren darauf, sonst summieren sie sich Bild für Bild auf (Kopf dreht durch)
     // Waffe halten
     this.recoil *= Math.pow(0.001, dt); if (st.firing) this.recoil = 1;
     const wp = this.weapon; if (wp) {

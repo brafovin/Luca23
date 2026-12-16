@@ -16,6 +16,40 @@ export class Audio {
     this.ambient(); this._rainInit();
   }
   setVolume(v) { this.s.volume = v; if (this.master) this.master.gain.value = v; }
+  // ------------------------------------------------------------ Musik (prozedural, eigener Lautstärkeregler – getrennt von den Effekten)
+  setMusic(v) { this.s.music = v; if (this.musicG && this.ctx) this.musicG.gain.setTargetAtTime(v * 0.55, this.ctx.currentTime, 0.05); }
+  // mode: 'menu' (ruhiger Pad-Teppich + Arpeggio) | 'match' (zusätzlich Puls, Bass und leise Percussion) | 'off'
+  music(mode) {
+    this._mmode = mode; if (!this.ctx) return;
+    if (!this.musicG) this._musicInit();
+    const t = this.ctx.currentTime, L = this._ml, on = mode !== 'off', m = mode === 'match';
+    L.pad.gain.setTargetAtTime(on ? 0.5 : 0, t, 0.8); L.arp.gain.setTargetAtTime(on ? (m ? 0.22 : 0.4) : 0, t, 0.8);
+    L.bass.gain.setTargetAtTime(m ? 0.7 : 0, t, 1.2); L.perc.gain.setTargetAtTime(m ? 0.5 : 0, t, 1.2);
+  }
+  _musicInit() {
+    const c = this.ctx; this.musicG = c.createGain(); this.musicG.gain.value = (this.s.music ?? 0.35) * 0.55; this.musicG.connect(c.destination);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.connect(this.musicG);
+    this._ml = {}; for (const k of ['pad', 'arp', 'bass', 'perc']) { const g = c.createGain(); g.gain.value = 0; g.connect(lp); this._ml[k] = g; }
+    this._mstep = 0; this._mnext = c.currentTime + 0.1; this._mbpm = 84;
+    const chords = [[57, 60, 64, 33], [53, 57, 60, 29], [60, 64, 67, 36], [55, 59, 62, 31]];   // Am – F – C – G (Akkordtöne + Bass-Grundton)
+    const f = m => 440 * Math.pow(2, (m - 69) / 12);
+    const tone = (fr, t, dur, type, vol, dest, att = 0.02, rel = 0.2, det = 0) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = fr; o.detune.value = det; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.setTargetAtTime(0.0001, t + dur, rel); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + rel * 6); };
+    const noiseHit = (t, vol, dur, hp) => { const s = c.createBufferSource(); s.buffer = this.noise; const fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = hp; const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(this._ml.perc); s.start(t, Math.random()); s.stop(t + dur + 0.02); };
+    const sched = () => {
+      if (!this.ctx) return; if (this._mmode === 'off') { this._mnext = c.currentTime + 0.1; return; }   // bei „aus“ nicht vorplanen (sonst Notenstau beim Wiedereinschalten)
+      const sd = 60 / this._mbpm / 2;
+      while (this._mnext < c.currentTime + 0.6) {
+        const t = this._mnext, st = this._mstep, bar = Math.floor(st / 8), ch = chords[Math.floor(bar / 2) % 4], k = st % 8;
+        if (st % 16 === 0) for (let i = 0; i < 3; i++) { tone(f(ch[i] - 12), t, sd * 16, 'sawtooth', 0.05, this._ml.pad, 1.6, 1.4, (i - 1) * 7); tone(f(ch[i]), t, sd * 16, 'triangle', 0.04, this._ml.pad, 2.2, 1.4, (1 - i) * 5); }
+        if (k % 2 === 0 || this._mmode === 'menu') tone(f(ch[[0, 1, 2, 1, 2, 1, 0, 1][k] % 3] + 12), t, sd * 0.9, 'sine', 0.07, this._ml.arp, 0.01, 0.25);
+        if (k % 4 === 0) { tone(f(ch[3]), t, sd * 3.4, 'sine', 0.2, this._ml.bass, 0.03, 0.3); tone(f(ch[3] + 12), t, sd * 1.2, 'triangle', 0.05, this._ml.bass, 0.02, 0.2); }
+        if (k % 4 === 0) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.16); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g); g.connect(this._ml.perc); o.start(t); o.stop(t + 0.25); }
+        if (k % 2 === 1) noiseHit(t, 0.05, 0.05, 7000);
+        this._mnext += sd; this._mstep++;
+      }
+    };
+    this._mtimer = setInterval(sched, 120); sched();
+  }
   setListener(p, f) {
     if (!this.ctx) return; const l = this.ctx.listener; this.lis = p;
     if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; }

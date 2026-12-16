@@ -1,6 +1,7 @@
 // STRYKE – Menüs, Lobby, Operator-Auswahl, Pause, Einstellungen
 import { OPERATORS, WEAPONS, GADGETS, opsOfTeam, TEAM_NAMES } from '../shared/data.js';
 import { el, esc } from './hud.js';
+import { ACTIONS, DEFAULTS, RESERVED, KEY_RE, resolveKeys, keyLabel } from '../shared/settings.js';
 
 export class UI {
   constructor(root, cb) {
@@ -95,19 +96,66 @@ export class UI {
     this.put('pause', n); n.querySelector('#res').onclick = () => { this.remove('pause'); onResume(); }; n.querySelector('#set').onclick = onSettings; n.querySelector('#lv').onclick = () => { this.remove('pause'); onLeave(); };
   }
 
+  // Einstellungen mit Tabs. Jede Änderung wirkt sofort (cb.apply) und wird gespeichert (cb.save → Browser + Konto auf dem Server).
   settingsPanel(s, fromMenu) {
-    const n = el('div', 'pause'); n.style.zIndex = 20;
-    n.innerHTML = `<div class="card col"><h3>Einstellungen</h3>
-      <div class="rowset">Mausempfindlichkeit<input type="range" id="s1" min="0.2" max="3" step="0.05" value="${s.sens}"></div>
-      <div class="rowset">Sichtfeld (FOV)<input type="range" id="s2" min="60" max="110" step="1" value="${s.fov}"></div>
-      <div class="rowset">Lautstärke<input type="range" id="s3" min="0" max="1" step="0.05" value="${s.volume}"></div>
-      <div class="rowset">Grafikqualität<select id="s4"><option value="low">Niedrig</option><option value="med">Mittel (Bloom, SMAA)</option><option value="high">Hoch (Ambient Occlusion, MSAA)</option></select></div>
-      <div class="rowset">Wetter<select id="s6"><option value="">Automatisch (je Map)</option><option value="golden">Goldene Stunde</option><option value="overcast">Bewölkt</option><option value="rain">Regen</option><option value="storm">Gewitter</option><option value="night">Nacht</option></select></div>
-      <div class="rowset">Y-Achse invertieren<input type="checkbox" id="s5" ${s.invert ? 'checked' : ''}></div>
-      <button class="primary" id="ok">Fertig</button></div>`;
-    this.root.appendChild(n); n.querySelector('#s4').value = s.quality; n.querySelector('#s6').value = s.weather || '';
-    const upd = () => { s.sens = +n.querySelector('#s1').value; s.fov = +n.querySelector('#s2').value; s.volume = +n.querySelector('#s3').value; s.quality = n.querySelector('#s4').value; s.weather = n.querySelector('#s6').value; s.invert = n.querySelector('#s5').checked; this.cb.apply(); };
-    n.querySelectorAll('input,select').forEach(i => i.oninput = upd); n.querySelector('#ok').onclick = () => { upd(); n.remove(); this.cb.save(); };
+    this.remove('settings'); if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();   // Maus freigeben, sonst gehen Klicks an das Spielfeld
+    const n = el('div', 'pause'); n.style.zIndex = 20; this.screens.settings = n;
+    let tab = this._setTab || 'keys', listening = null, note = '', confirmReset = false;
+    const TABS = [['keys', 'Steuerung'], ['mouse', 'Maus & Kamera'], ['gfx', 'Grafik'], ['audio', 'Audio']];
+    const fs = () => !!document.fullscreenElement;
+    const slider = (id, label, min, max, step, val, fmt = v => (+v).toFixed(2), hint = '') => `<div class="rowset"><span>${label}${hint ? `<small class="sh">${hint}</small>` : ''}</span><span class="sl"><input type="range" data-k="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><output>${fmt(val)}</output></span></div>`;
+    const keyRows = () => { const K = resolveKeys(s.keys); let grp = '', h = ''; for (const a of ACTIONS) {
+      if (a.grp !== grp) { grp = a.grp; h += `<h4 class="grp">${grp}</h4>`; }
+      const slot = i => { const c = K[a.id][i], on = listening && listening.id === a.id && listening.i === i; return `<button class="keyb ${on ? 'on' : ''} ${c ? '' : 'empty'}" data-a="${a.id}" data-i="${i}" title="Klicken, dann Taste oder Maustaste drücken. Rücktaste löscht.">${on ? 'Taste drücken …' : esc(keyLabel(c))}</button>`; };
+      h += `<div class="keyrow"><span>${a.label}</span><span class="keys">${slot(0)}${slot(1)}</span></div>`;
+    } return h; };
+    const render = () => {
+      const body = tab === 'keys' ? `<p class="sh2">Klicke auf eine Taste und drücke die neue Taste oder Maustaste. Pro Aktion gibt es zwei Belegungen. <b>Esc</b> bricht ab, <b>Rücktaste</b> entfernt die Belegung.</p><div class="keylist">${keyRows()}</div>`
+        : tab === 'mouse' ? `${slider('sens', 'Mausempfindlichkeit (gesamt)', 0.2, 3, 0.05, s.sens)}${slider('sensX', 'Horizontal (links/rechts)', 0.2, 3, 0.05, s.sensX, undefined, 'Faktor auf die Gesamtempfindlichkeit')}${slider('sensY', 'Vertikal (hoch/runter)', 0.2, 3, 0.05, s.sensY, undefined, 'Faktor auf die Gesamtempfindlichkeit')}${slider('adsSens', 'Empfindlichkeit beim Zielen', 0.3, 1.5, 0.05, s.adsSens, undefined, 'zusätzlich zum automatischen Zoom-Ausgleich')}${slider('devSens', 'Kamera-Drehgeschwindigkeit (Drohne & Kameras)', 0.2, 2, 0.05, s.devSens)}${slider('fov', 'Sichtfeld (FOV)', 60, 110, 1, s.fov, v => v + '°')}<div class="rowset"><span>Y-Achse invertieren</span><input type="checkbox" data-k="invert" ${s.invert ? 'checked' : ''}></div>`
+        : tab === 'gfx' ? `<div class="rowset"><span>Grafikqualität</span><select data-k="quality"><option value="low">Niedrig</option><option value="med">Mittel (Bloom, SMAA)</option><option value="high">Hoch (Ambient Occlusion, MSAA)</option></select></div><div class="rowset"><span>Wetter</span><select data-k="weather"><option value="">Automatisch (je Map)</option><option value="golden">Goldene Stunde</option><option value="overcast">Bewölkt</option><option value="rain">Regen</option><option value="storm">Gewitter</option><option value="night">Nacht</option></select></div><div class="rowset"><span>Vollbildmodus<small class="sh">auch mit F11</small></span><button id="fsb" class="${fs() ? 'primary' : ''}">${fs() ? 'Vollbild beenden' : 'Vollbild aktivieren'}</button></div>`
+        : `${slider('volume', 'Soundlautstärke (Waffen, Schritte, Umgebung)', 0, 1, 0.05, s.volume, v => Math.round(v * 100) + ' %')}${slider('music', 'Musiklautstärke', 0, 1, 0.05, s.music, v => Math.round(v * 100) + ' %')}`;
+      n.innerHTML = `<div class="card col setcard"><h3>Einstellungen</h3>
+        <div class="stabs">${TABS.map(([k, t]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="sbody">${body}</div>
+        <div class="snote" id="snote">${esc(note)}</div>
+        <div class="srow"><button id="rst" class="${confirmReset ? 'danger' : ''}">${confirmReset ? 'Wirklich alles zurücksetzen?' : 'Standard wiederherstellen'}</button><button class="primary" id="ok">Fertig</button></div></div>`;
+      const q = n.querySelector('[data-k="quality"]'); if (q) q.value = s.quality; const w = n.querySelector('[data-k="weather"]'); if (w) w.value = s.weather || '';
+      n.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopListen(); tab = this._setTab = b.dataset.t; confirmReset = false; note = ''; render(); });
+      n.querySelectorAll('[data-k]').forEach(i => { i.oninput = () => { const k = i.dataset.k; s[k] = i.type === 'checkbox' ? i.checked : i.tagName === 'SELECT' ? i.value : +i.value; const o = i.parentElement.querySelector('output'); if (o) { const f = { fov: v => v + '°', volume: v => Math.round(v * 100) + ' %', music: v => Math.round(v * 100) + ' %' }[k]; o.textContent = f ? f(s[k]) : (+s[k]).toFixed(2); } this.cb.apply(); this.cb.save(); }; });
+      n.querySelectorAll('.keyb').forEach(b => b.onclick = ev => { ev.stopPropagation(); startListen(b.dataset.a, +b.dataset.i); });
+      const fb = n.querySelector('#fsb'); if (fb) fb.onclick = () => toggleFs();
+      n.querySelector('#rst').onclick = () => {
+        if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { if (confirmReset) { confirmReset = false; if (this.screens.settings === n) render(); } }, 4000); return; }
+        confirmReset = false; for (const k of Object.keys(DEFAULTS)) s[k] = DEFAULTS[k]; s.keys = {}; note = 'Alle Einstellungen wurden auf Standard zurückgesetzt.'; this.cb.apply(); this.cb.save(); render();
+      };
+      n.querySelector('#ok').onclick = () => { stopListen(); document.removeEventListener('fullscreenchange', onFs); this.cb.apply(); this.cb.save(); n.remove(); delete this.screens.settings; };
+    };
+    const onFs = () => { if (tab === 'gfx' && this.screens.settings === n) render(); };
+    document.addEventListener('fullscreenchange', onFs);
+    const toggleFs = () => { const p = fs() ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }); Promise.resolve(p).catch(() => { note = 'Vollbild wird von diesem Browser/Fenster nicht erlaubt.'; render(); }); };
+    // Tastenzuweisung: nächste Taste/Maustaste wird übernommen; belegte Tasten werden getauscht
+    const finish = code => {
+      const { id, i } = listening; stopListen();
+      if (code === 'Escape') { note = ''; return render(); }
+      const K = resolveKeys(s.keys), prev = K[id][i];
+      if (code === 'Backspace' || code === 'Delete') { K[id][i] = ''; if (i === 0 && K[id][1]) { K[id][0] = K[id][1]; K[id][1] = ''; } if (!K[id][0]) { note = 'Mindestens eine Belegung pro Aktion ist nötig – Standard wiederhergestellt.'; K[id] = [...ACTIONS.find(a => a.id === id).def]; } else note = ''; s.keys = K; this.cb.apply(); this.cb.save(); return render(); }
+      if (RESERVED.has(code) || !KEY_RE.test(code)) { note = `Diese Taste (${keyLabel(code)}) kann nicht belegt werden.`; return render(); }
+      note = '';
+      for (const o of ACTIONS) for (let j = 0; j < 2; j++) {
+        if ((o.id === id && j === i) || K[o.id][j] !== code) continue;
+        K[o.id][j] = prev;   // die bisherige Taste dieses Feldes geht an die Aktion, die die neue Taste hatte (Tausch) – oder bleibt leer
+        note = `„${keyLabel(code)}“ war bei „${o.label}“ belegt – ${prev ? `dort ist jetzt „${keyLabel(prev)}“ eingetragen` : 'dort entfernt'}.`;
+      }
+      K[id][i] = code;
+      for (const o of ACTIONS) { const v = K[o.id]; if (v[0] && v[0] === v[1]) v[1] = ''; if (!v[0] && v[1]) { v[0] = v[1]; v[1] = ''; } if (!v[0]) { K[o.id] = [...o.def]; note += ` „${o.label}“ hatte keine Taste mehr und wurde auf Standard gesetzt.`; } }
+      s.keys = K; this.cb.apply(); this.cb.save(); render();
+    };
+    const onKey = e => { if (!listening) return; e.preventDefault(); e.stopPropagation(); if (e.repeat) return; finish(e.code); };
+    const onMouse = e => { if (!listening || listening.armed !== true) return; e.preventDefault(); e.stopPropagation(); finish('Mouse' + e.button); };
+    const onCtx = e => { if (listening) e.preventDefault(); };
+    const startListen = (id, i) => { stopListen(); listening = { id, i, armed: false }; setTimeout(() => { if (listening) listening.armed = true; }, 60); window.addEventListener('keydown', onKey, true); window.addEventListener('mousedown', onMouse, true); window.addEventListener('contextmenu', onCtx, true); render(); };
+    const stopListen = () => { listening = null; window.removeEventListener('keydown', onKey, true); window.removeEventListener('mousedown', onMouse, true); window.removeEventListener('contextmenu', onCtx, true); };
+    this.root.appendChild(n); render();
   }
 
   endCard(data, mySide, onDone) {

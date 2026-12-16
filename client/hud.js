@@ -66,16 +66,16 @@ export class HUD {
     if (this.last.rk !== rkey) { this.last.rk = rkey; this.roster.innerHTML = f.roster.map(r => `<div class="rrow ${r.alive ? '' : 'dead'}"><span class="nm">${esc(r.name)}</span><span class="opn">${r.op ? OPERATORS[r.op].name : ''}</span><span class="bar"><i style="width:${r.alive ? Math.round(100 * r.hp / r.mhp) : 0}%"></i></span></div>`).join(''); }
     if (f.me) {
       const op = OPERATORS[f.op]; this.set(this.opn, 'opn', op ? op.name : ''); if (op) this.opn.style.color = op.color;
-      this.hpi.style.width = Math.max(0, 100 * f.me.hp / f.me.mhp) + '%'; this.hpi.style.background = f.me.hp < 35 ? 'linear-gradient(90deg,#b52a2a,#ff5d5d)' : ''; this.set(this.hpt, 'hpt', f.me.hp);
+      this.hpi.style.width = Math.max(0, 100 * f.me.hp / f.me.mhp) + '%'; this.hpi.style.background = f.me.hp < 0.35 * f.me.mhp ? 'linear-gradient(90deg,#b52a2a,#ff5d5d)' : ''; this.set(this.hpt, 'hpt', f.me.hp);
       const w = WEAPONS[f.weapon];
       this.set(this.am, 'am', f.me.ammo); this.set(this.ar, 'ar', '/ ' + f.me.res); this.set(this.wn, 'wn', w ? w.name : ''); this.am.style.color = f.me.ammo <= (w ? w.mag * 0.25 : 5) ? '#ff6b5a' : '';
       this.cls(this.rlw, 'rlw', !(f.reload > 0)); if (f.reload > 0) this.rli.style.width = Math.round(f.reload * 100) + '%';
       const gk = (g, key) => g ? `<div class="gad ${g[1] <= 0 && g[0] !== 'charge' ? 'off' : ''}"><kbd>${key}</kbd>${GADGETS[g[0]].icon} <span>${GADGETS[g[0]].name}</span> <b>${g[1]}</b></div>` : '';
-      let gh = gk(f.me.g1, 'G') + gk(f.me.g2, 'T');
-      if (f.side === 1) gh += `<div class="gad"><kbd>B</kbd>▣ <span>Verstärken</span> <b>${f.me.rf}</b></div><div class="gad"><kbd>B</kbd>▤ <span>Barrikade</span> <b>${f.me.br}</b></div>`;
-      else if (f.me.dr) gh += `<div class="gad ${f.me.dr.al ? '' : 'off'}"><kbd>Z</kbd>✈ <span>Drohne</span> <b>${f.me.dr.al ? Math.round(f.me.dr.hp) + '%' : '✖'}</b></div>`;
+      let gh = gk(f.me.g1, f.keys.g1) + gk(f.me.g2, f.keys.g2);
+      if (f.side === 1) gh += `<div class="gad"><kbd>${f.keys.build}</kbd>▣ <span>Verstärken</span> <b>${f.me.rf}</b></div><div class="gad"><kbd>${f.keys.build}</kbd>▤ <span>Barrikade</span> <b>${f.me.br}</b></div>`;
+      else if (f.me.dr) gh += `<div class="gad ${f.me.dr.al ? '' : 'off'}"><kbd>${f.keys.device}</kbd>✈ <span>Drohne</span> <b>${f.me.dr.al ? Math.round(f.me.dr.hp) + '%' : '✖'}</b></div>`;
       else gh += '';
-      if (f.side === 1) gh += `<div class="gad"><kbd>Z</kbd>◉ <span>Kameras</span></div>`;
+      if (f.side === 1) gh += `<div class="gad"><kbd>${f.keys.device}</kbd>◉ <span>Kameras</span></div>`;
       this.set(this.gads, 'gads', gh, true);
     }
     // Fadenkreuz

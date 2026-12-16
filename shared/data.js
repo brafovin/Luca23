@@ -5,6 +5,10 @@ export const TEAM_ATK = 0, TEAM_DEF = 1;
 export const TEAM_NAMES = ['VANGUARD', 'BASTION'];
 export const TEAM_ROLE = ['ANGREIFER', 'VERTEIDIGER'];
 
+// Lebenspunkte aller Operatoren werden mit diesem Faktor multipliziert: Die Zeit bis zum Abschuss lag bei ~0,3 s, Treffer entschieden jeden Kampf.
+// Mit 1,5 braucht man 4–5 Körpertreffer (statt 3), Kämpfe werden lesbar und Teammitglieder überleben den ersten Kontakt.
+export const HP_SCALE = 1.5;
+
 export const RULES = {
   warmTime: 15, pickTime: 14, actionTime: 180, endTime: 6, roundsToWin: 4, maxRounds: 7, swapAfter: 3,
   captureTime: 8, captureRadius: 2.6,

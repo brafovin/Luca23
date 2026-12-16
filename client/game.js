@@ -1,4 +1,5 @@
 // STRYKE – Spiel-Client: Netzwerk, Prediction, Interpolation, Eingabe, Effekte
+import { resolveKeys, actionKey } from '../shared/settings.js';
 import * as THREE from 'three';
 import { World } from '../shared/world.js';
 import { stepPlayer, newMoveState, stepDrone } from '../shared/move.js';
@@ -18,6 +19,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export class Game {
   constructor({ gfx, audio, hud, net, settings, ui }) {
     Object.assign(this, { gfx, audio, hud, net, settings, ui });
+    this.applyKeys();
     this.vm = new ViewModel(gfx); this.vm.setVisible(false);
     this.world = null; this.active = false; this.me = { id: 0 }; this.roster = new Map(); this.picks = new Map();
     this.phase = 'lobby'; this.tl = 0; this.round = 0; this.score = [0, 0]; this.swapped = false; this.site = null; this.siteName = ''; this.mapName = '';
@@ -63,33 +65,47 @@ export class Game {
   get alive() { return this.snap && this.snap.me.alive === 1; }
 
   // ------------------------------------------------------------ Eingabe
+  // Tastenbelegung aus den Einstellungen (jede Aktion hat bis zu 2 Tasten/Maustasten); wird bei jeder Änderung neu aufgebaut
+  applyKeys() {
+    this.bind = resolveKeys(this.settings.keys); this.codeActs = new Map();
+    for (const [a, v] of Object.entries(this.bind)) for (const c of v) if (c) { if (!this.codeActs.has(c)) this.codeActs.set(c, []); this.codeActs.get(c).push(a); }
+    if (!this.keys) this.keys = {};
+  }
+  held(a) { const v = this.bind[a]; return !!((v[0] && this.keys[v[0]]) || (v[1] && this.keys[v[1]])); }
+  K(a) { return actionKey(this.bind, a); }   // Tastenname für Anzeigen im Spiel
+  _press(code, e) {
+    const acts = this.codeActs.get(code); if (!acts) return;
+    const me = this.snap && this.snap.me;
+    for (const a of acts) {
+      if (this.phase === 'pick') { if (a === 'sb') e.preventDefault(); continue; }
+      switch (a) {
+        case 'reload': this.actQ.push('reload'); break; case 'w0': this.actQ.push('w0'); break; case 'w1': this.actQ.push('w1'); break;
+        case 'g1': this.actQ.push('g1'); if (me && this.phase === 'action') this.vm.doThrow(this._gThrow(me.g1)); break;
+        case 'g2': this.actQ.push('g2'); if (me && this.phase === 'action') this.vm.doThrow(this._gThrow(me.g2)); break;
+        case 'melee': this.actQ.push('melee'); break; case 'use': this.actQ.push('use'); break;
+        case 'emote': if (me && me.alive && !me.dev) this.actQ.push('emote'); break;
+        case 'device': this.actQ.push('device'); this.devYaw = null; break; case 'ping': this.actQ.push('ping'); break;
+        case 'leanL': if (me && me.dev === 'cam') this.actQ.push('camp'); break; case 'leanR': if (me && me.dev === 'cam') this.actQ.push('camn'); break;
+        case 'sb': e.preventDefault(); this.sb = true; this.hud.sb.classList.remove('hidden'); break;
+        case 'map': this.mapOpen = !this.mapOpen; this.hud.mapov.classList.toggle('hidden', !this.mapOpen); break;
+        case 'chat': e.preventDefault(); this._chatOpenBox(); break;
+      }
+    }
+  }
   _bind() {
     const kd = e => {
       if (!this.active) return; if (this.chatOpen) { if (e.code === 'Enter') { this._chatSend(); } else if (e.code === 'Escape') this._chatClose(); return; }
-      if (e.repeat) return; this.keys[e.code] = true;
-      if (this.phase === 'pick') { if (e.code === 'Tab') e.preventDefault(); return; }
-      switch (e.code) {
-        case 'KeyR': this.actQ.push('reload'); break; case 'Digit1': this.actQ.push('w0'); break; case 'Digit2': this.actQ.push('w1'); break;
-        case 'KeyG': this.actQ.push('g1'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g1)); break;
-        case 'KeyT': this.actQ.push('g2'); if (this.snap && this.phase === 'action') this.vm.doThrow(this._gThrow(this.snap.me.g2)); break;
-        case 'KeyV': this.actQ.push('melee'); break; case 'KeyF': this.actQ.push('use'); break;
-        case 'KeyH': if (this.snap && this.snap.me.alive && !this.snap.me.dev) this.actQ.push('emote'); break;
-        case 'KeyZ': this.actQ.push('device'); this.devYaw = null; break; case 'KeyX': this.actQ.push('ping'); break;
-        case 'KeyQ': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camp'); break; case 'KeyE': if (this.snap && this.snap.me.dev === 'cam') this.actQ.push('camn'); break;
-        case 'Tab': e.preventDefault(); this.sb = true; this.hud.sb.classList.remove('hidden'); break;
-        case 'KeyM': this.mapOpen = !this.mapOpen; this.hud.mapov.classList.toggle('hidden', !this.mapOpen); break;
-        case 'Enter': e.preventDefault(); this._chatOpenBox(); break;
-      }
+      if (e.repeat) return; this.keys[e.code] = true; this._press(e.code, e);
     };
-    const ku = e => { this.keys[e.code] = false; if (e.code === 'Tab') { this.sb = false; this.hud.sb.classList.add('hidden'); } };
+    const ku = e => { this.keys[e.code] = false; if ((this.codeActs.get(e.code) || []).includes('sb')) { this.sb = false; this.hud.sb.classList.add('hidden'); } };
     addEventListener('keydown', kd); addEventListener('keyup', ku);
     addEventListener('mousemove', e => { if (document.pointerLockElement && this.active && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } });
-    addEventListener('mousedown', e => { if (!this.active) return; if (!document.pointerLockElement) return; if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true; if (e.button === 1) { e.preventDefault(); this.actQ.push('ping'); } });
+    addEventListener('mousedown', e => { if (!this.active || !document.pointerLockElement) return; const c = 'Mouse' + e.button; if (e.button === 1) e.preventDefault(); this.keys[c] = true; this._press(c, e); });
     addEventListener('mousedown', e => { if (this.active && e.button === 0 && this.dead) this.specIdx++; });
-    addEventListener('mouseup', e => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; });
+    addEventListener('mouseup', e => { this.keys['Mouse' + e.button] = false; });
     addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
     addEventListener('wheel', e => { if (this.active && this.snap && this.snap.me.dev === 'cam') this.actQ.push(e.deltaY > 0 ? 'camn' : 'camp'); });
-    addEventListener('blur', () => { this.keys = {}; this.mouse.l = this.mouse.r = false; });
+    addEventListener('blur', () => { this.keys = {}; this.mouse.l = this.mouse.r = false; if (this.sb) { this.sb = false; this.hud.sb.classList.add('hidden'); } });
     this.hud.chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') this._chatSend(); if (e.code === 'Escape') this._chatClose(); });
   }
   _scopeOverlay(on) {
@@ -251,20 +267,22 @@ export class Game {
 
   _input(dt, now, me) {
     // Maus → Blick
-    const sens = this.settings.sens * 0.0022 * (this.snap && this.snap.me.dev ? 0.7 : 1) * (this.adsK > 0.5 ? 0.7 / Math.sqrt(this.scopeZoom || 1) : 1);
+    // Empfindlichkeit: Maus (gesamt) × horizontal/vertikal getrennt; beim Zielen × Zielempfindlichkeit; in Drohne/Kamera × Gerätegeschwindigkeit (Kamera-Drehgeschwindigkeit)
+    const st = this.settings, sens = st.sens * 0.0022 * (this.snap && this.snap.me.dev ? st.devSens : 1) * (this.adsK > 0.5 ? st.adsSens * 0.7 / Math.sqrt(this.scopeZoom || 1) : 1);
+    this.mouse.l = this.held('fire'); this.mouse.r = this.held('aim');   // Schießen/Zielen sind frei belegbar (auch auf Tasten)
     const locked = !!document.pointerLockElement && !this.chatOpen && this.phase !== 'pick';
     const dx = locked ? this.mouse.dx : 0, dy = locked ? this.mouse.dy : 0; const mdx = this.mouse.dx, mdy = this.mouse.dy; this.mouse.dx = this.mouse.dy = 0;
-    this.yaw -= dx * sens; this.pitch = clamp(this.pitch - dy * sens * (this.settings.invert ? -1 : 1), -1.5, 1.5);
+    this.yaw -= dx * sens * st.sensX; this.pitch = clamp(this.pitch - dy * sens * st.sensY * (st.invert ? -1 : 1), -1.5, 1.5);
     this._mdx = mdx; this._mdy = mdy;
     // Rückstoß-Erholung
     if (this.recoilAcc > 0) { const r = this.recoilAcc * (1 - Math.exp(-dt * 3.2)) * 0.5; this.pitch -= r; this.recoilAcc -= r; }
     if (!me || !me.alive) { this.pending = []; return; }
-    const k = this.keys; const B = (c) => k[c] ? 1 : 0;
+    const H = a => this.held(a) ? 1 : 0;
     const ads = this.mouse.r && locked && !me.dev;
-    let b = 0; if (k.Space) b |= 1; if (k.ControlLeft || k.KeyC) b |= 2; if (k.ShiftLeft) b |= 4; if (this.mouse.l && locked) b |= 8; if (ads) b |= 16; if (k.KeyB) b |= 32;
+    let b = 0; if (H('jump')) b |= 1; if (H('crouch')) b |= 2; if (H('sprint')) b |= 4; if (this.mouse.l && locked) b |= 8; if (ads) b |= 16; if (H('build')) b |= 32;
     const frozen = this.phase === 'pick';
-    const f = frozen ? 0 : B('KeyW') - B('KeyS'), r = frozen ? 0 : B('KeyD') - B('KeyA');
-    const leanT = me.dev ? 0 : (k.KeyQ ? -1 : 0) + (k.KeyE ? 1 : 0); this.lean += (leanT - this.lean) * Math.min(1, dt * 9);
+    const f = frozen ? 0 : H('forward') - H('back'), r = frozen ? 0 : H('right') - H('left');
+    const leanT = me.dev ? 0 : -H('leanL') + H('leanR'); this.lean += (leanT - this.lean) * Math.min(1, dt * 9);
     const cmd = { s: ++this.seq, dt: Math.min(0.05, dt), f, r, yaw: this.yaw, pitch: this.pitch, b, a: this.actQ.splice(0, 8), lean: Math.round(this.lean * 100) / 100 };
     this.adsK = ads ? 1 : 0;
     if (!frozen) this._simulate(cmd, me); this.pending.push(cmd); if (this.pending.length > 120) this.pending.shift();
@@ -438,11 +456,11 @@ export class Game {
     // Links = eigenes Team
     const myTeam = (mySide ^ (this.swapped ? 1 : 0)); const scoreL = this.score[myTeam], scoreR = this.score[1 - myTeam];
     const f = {
-      tl: this.tl, phase: this.phase, scoreL, scoreR, colL: SIDE_COL[mySide], colR: SIDE_COL[1 - mySide], cap: this.snap ? this.snap.cap : 0, capState: this.snap ? this.snap.cs : 0, siteName: this.siteName,
+      keys: { g1: this.K('g1'), g2: this.K('g2'), build: this.K('build'), device: this.K('device') }, tl: this.tl, phase: this.phase, scoreL, scoreR, colL: SIDE_COL[mySide], colR: SIDE_COL[1 - mySide], cap: this.snap ? this.snap.cap : 0, capState: this.snap ? this.snap.cs : 0, siteName: this.siteName,
       phaseLabel: { warm: 'VORBEREITUNG', pick: 'OPERATOR-AUSWAHL', action: mySide === 0 ? 'ANGRIFF' : 'VERTEIDIGUNG', roundend: 'RUNDE BEENDET' }[this.phase] || '',
       roster, me, op: this.opId, weapon: wid, side: mySide, reload: me && me.rl > 0 ? 1 - me.rl / this.reloadTotal : 0, gap, showCross: !!(me && me.alive && !dev && this.phase !== 'pick'), prompt,
       build: me && me.bp > 0 ? me.bp : 0, device: dev, jam: dev === 'drone' && me.dr && me.dr.j, flash: this.flashT > 0 ? Math.min(1, this.flashT / Math.max(0.3, this.flashMax || 1) * 1.2) : 0,
-      deviceLabel: dev === 'drone' ? `AUFKLÄRUNGSDROHNE<small>WASD Fliegen · Leertaste/Strg Höhe · Linksklick Gegner markieren · Z Beenden</small>` : dev === 'cam' ? `${(this._camList()[clamp(me.ci, 0, 99)] || {}).name || 'KAMERA'} · ${me.ci + 1}/${this._camList().length}<small>Maus: Schwenken · Q/E: Kamera wechseln · Z Beenden</small>` : '',
+      deviceLabel: dev === 'drone' ? `AUFKLÄRUNGSDROHNE<small>${this.K('forward')}${this.K('left')}${this.K('back')}${this.K('right')} Fliegen · ${this.K('jump')}/${this.K('crouch')} Höhe · ${this.K('fire')} Gegner markieren · ${this.K('device')} Beenden</small>` : dev === 'cam' ? `${(this._camList()[clamp(me.ci, 0, 99)] || {}).name || 'KAMERA'} · ${me.ci + 1}/${this._camList().length}<small>Maus: Schwenken · ${this.K('leanL')}/${this.K('leanR')}: Kamera wechseln · ${this.K('device')} Beenden</small>` : '',
       spec: this.specName ? `ZUSCHAUEN: ${esc(this.specName)}<small>Klick: nächster Spieler</small>` : (me && !me.alive && this.phase !== 'pick' ? 'AUSGESCHIEDEN' : ''),
       hint: this.phase === 'pick' ? '' : '',
     };
@@ -461,15 +479,15 @@ export class Game {
     for (const o of W.openings) { if (Math.abs(o.y + 1.2 - (p.y + 1.6)) > 2.2) continue; const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz); if (d > 2.3) continue; const dot = (dx * fx + dz * fz) / Math.max(d, 0.01); if (dot < 0.55) continue; const sc = dot - d * 0.15; if (sc > bs) { bs = sc; best = o; } }
     const side = this.side;
     if (best) {
-      if (best.t === 'door' && !best.destroyed && !best.barr) return `[F] Tür ${best.open ? 'schließen' : 'öffnen'}` + (side === 1 && me.br > 0 ? ' · [B] halten: Barrikade' : '');
-      if (best.barr && side === 1) return '[F] Barrikade entfernen';
-      if (!best.barr && side === 1 && me.br > 0 && !best.destroyed) return '[B] halten: Barrikade errichten';
-      if (best.barr && side === 0) return '[V] Barrikade zerstören';
+      if (best.t === 'door' && !best.destroyed && !best.barr) return `[${this.K('use')}] Tür ${best.open ? 'schließen' : 'öffnen'}` + (side === 1 && me.br > 0 ? ` · [${this.K('build')}] halten: Barrikade` : '');
+      if (best.barr && side === 1) return `[${this.K('use')}] Barrikade entfernen`;
+      if (!best.barr && side === 1 && me.br > 0 && !best.destroyed) return `[${this.K('build')}] halten: Barrikade errichten`;
+      if (best.barr && side === 0) return `[${this.K('melee')}] Barrikade zerstören`;
     }
     // Wand zum Verstärken
     if (side === 1 && this.phase === 'action' && me.rf > 0) {
       const d = V3(0, 0, -1).applyEuler(this.camera.rotation); const eye = this.camera.position; const h = W.raycast(eye.x, eye.y, eye.z, d.x, d.y, d.z, 3.0, b => b.k === 'glass');
-      if (h && h.box.k === 'panel' && !W.units[h.box.unit].rf) return '[B] halten: Wand verstärken';
+      if (h && h.box.k === 'panel' && !W.units[h.box.unit].rf) return `[${this.K('build')}] halten: Wand verstärken`;
     }
     return '';
   }

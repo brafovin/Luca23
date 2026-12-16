@@ -97,6 +97,7 @@ export async function handleApi(req, res) {
       case '/api/logout-all': auth.dropSessions(acct.id); clearSessionCookie(res, req); return send(res, 200, { ok: true });
       case '/api/sessions/revoke': return send(res, 200, auth.revokeSession(acct, String(b.id || ''), au.hash));
       case '/api/ws-ticket': guard(ip, 'ticket', 60, 60000); return send(res, 200, { ticket: auth.wsTicket(acct, au.hash) });
+      case '/api/me/settings': guard(ip, 'settings', 60, 60000); return send(res, 200, { settings: eco.setSettings(acct, b.settings, b.reset === true), profile: eco.profile(acct) });
       case '/api/me/avatar': return send(res, 200, { ...eco.setAvatar(acct, b.avatar), profile: eco.profile(acct) });
       case '/api/me/email': guard(ip, 'mail', 6, 3600e3, 'Zu viele Anfragen. Bitte später erneut versuchen.'); await auth.setEmail(acct, b, ctx); return send(res, 200, { ok: true, profile: eco.profile(acct) });
       case '/api/me/password': guard(ip, 'pwchg', 10, 3600e3); return send(res, 200, await auth.changePassword(acct, au.hash, b, ctx));

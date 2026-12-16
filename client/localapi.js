@@ -22,6 +22,7 @@ export async function handle(method, path, b = {}) {
       case '/bp/claimall': res = eco.claimAllBp(a); break;
       case '/mission/claim': res = eco.claimMission(a, b.id); break;
       case '/challenge/claim': res = eco.claimChallenge(a, b.id); break;
+      case '/me/settings': res = { settings: eco.setSettings(a, b.settings, b.reset === true), profile: P() }; break;
       case '/me/avatar': res = { ...eco.setAvatar(a, b.avatar), profile: P() }; break;
       case '/me/name': {
         const n = eco.cleanName(b.name); if (!eco.validName(n) || eco.reservedName(n)) throw new EcoError('bad_name', 'Name: 3–16 Zeichen (Buchstaben, Ziffern, Leerzeichen, _ und -).');

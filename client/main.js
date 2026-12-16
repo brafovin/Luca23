@@ -11,10 +11,25 @@ import { loginScreen } from './login.js';
 import { DEFAULT_EQUIP } from '../shared/shop.js';
 import { MAPS } from '../shared/maps.js';
 import { OPERATORS, TEAM_NAMES } from '../shared/data.js';
+import { DEFAULTS, sanitize as sanitizeSettings } from '../shared/settings.js';
 
 const saved = JSON.parse(localStorage.getItem('fp_settings') || '{}');
-const settings = Object.assign({ name: '', sens: 1.0, fov: 82, volume: 0.7, quality: 'med', invert: false }, saved);
-const save = () => localStorage.setItem('fp_settings', JSON.stringify(settings));
+// Einstellungen: Standardwerte + gespeicherte Werte (geprüft). Eingeloggte Spieler bekommen ihre Kontoeinstellungen vom Server (siehe loadAccountSettings).
+const settings = Object.assign({ name: '', ...DEFAULTS, keys: {}, prefOp: {} }, saved, sanitizeSettings(saved));
+const ACCOUNT_KEYS = [...Object.keys(DEFAULTS), 'keys', 'prefOp'];
+let saveT = 0;
+// Speichert lokal (Browser) und – bei angemeldeten Spielern – auf dem Server im Konto (kurz gebündelt, damit Regler nicht jede Bewegung senden)
+const save = () => {
+  localStorage.setItem('fp_settings', JSON.stringify(settings));
+  if (api.profile) { clearTimeout(saveT); saveT = setTimeout(() => { const o = {}; for (const k of ACCOUNT_KEYS) o[k] = settings[k]; api.saveSettings(o).catch(() => { /* offline: bleibt lokal gespeichert */ }); }, 600); }
+};
+// Nach der Anmeldung: Kontoeinstellungen übernehmen (oder – falls das Konto noch keine hat – die lokalen ins Konto legen)
+function loadAccountSettings() {
+  const p = api.profile; if (!p) return;
+  if (p.settings && Object.keys(p.settings).length) {
+    Object.assign(settings, sanitizeSettings(p.settings)); localStorage.setItem('fp_settings', JSON.stringify(settings)); ui.cb.apply();
+  } else save();
+}
 
 const root = document.getElementById('app');
 const canvas = document.getElementById('gl');
@@ -49,14 +64,19 @@ let netBusy = false;
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
 
 const ui = new UI(root, {
-  save, apply: () => { gfx.applySettings(); menu.lobby && menu.lobby.setQuality && menu.lobby.setQuality(settings.quality); audio.setVolume(settings.volume); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
+  save, apply: () => { gfx.applySettings(); menu.lobby && menu.lobby.setQuality && menu.lobby.setQuality(settings.quality); audio.setVolume(settings.volume); audio.setMusic(settings.music); game.applyKeys(); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
   net: async (t, data) => { if (['create', 'join', 'quick', 'solo'].includes(t)) { if (netBusy) return; netBusy = true; setTimeout(() => { netBusy = false; }, 900); }   // Doppelklick-Schutz
     try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
 gfx.weatherOverride = settings.weather || new URLSearchParams(location.search).get('weather') || null;
-window.__game = game; window.__gfx = gfx; gfx.weather.onThunder = d => audio.thunder(d);
+window.__game = game; window.__gfx = gfx; window.__audio = audio; gfx.weather.onThunder = d => audio.thunder(d);
 
+// Musik: Menü/Lobby ruhig, im Match mit Puls; startet nach der ersten Eingabe (Browser erlauben Ton erst nach einer Geste)
+const syncMusic = () => { audio.init(); audio.music(inMatch ? 'match' : 'menu'); };
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { syncMusic(); if (settings.fullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }, { once: true, capture: true });
+// Vollbild-Einstellung folgt dem tatsächlichen Zustand (auch bei F11/Esc) und wird gespeichert
+document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; if (settings.fullscreen !== on) { settings.fullscreen = on; save(); } });
 let inMatch = false, inRoom = false, room = null, pickEnd = 0, lastPhase = '', autoPicked = false;
 
 // ---------------------------------------------------------------- Server-Nachrichten
@@ -73,7 +93,7 @@ function handle(m) {
       break;
     }
     case 'match': {
-      inMatch = true; ui.clear(); menu.hide(); if (menu.lobby) menu.lobby.show(false); hud.show(true); game.startMatch(m.map); document.getElementById('gl').style.display = 'block';
+      inMatch = true; syncMusic(); ui.clear(); menu.hide(); if (menu.lobby) menu.lobby.show(false); hud.show(true); game.startMatch(m.map); document.getElementById('gl').style.display = 'block';
       break;
     }
     case 'round': {
@@ -104,7 +124,7 @@ function handle(m) {
     }
     case 'matchend': {
       document.exitPointerLock(); ui.remove('pause'); ui.remove('pick');
-      ui.endCard(m, game.side, () => { game.stop(); hud.show(false); inMatch = false; if (room) renderLobby(); });
+      ui.endCard(m, game.side, () => { game.stop(); hud.show(false); inMatch = false; syncMusic(); if (room) renderLobby(); });
       break;
     }
     case 'chat': if (inMatch) hud.chat(m.from, m.text, m.team); else ui.lobbyChat(m.from, m.text); break;
@@ -121,7 +141,7 @@ function renderLobby() {
   ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), () => leave(), text => net.send({ t: 'chat', text }),
     { kick: id => net.send({ t: 'kick', id }), host: id => net.send({ t: 'host', id }) });
 }
-function leave(msg) { try { net.ws.close(); } catch { /* schon getrennt */ } game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; lobbyKey = ''; setTimeout(() => showMenu(typeof msg === 'string' ? msg : undefined), 100); }
+function leave(msg) { try { net.ws.close(); } catch { /* schon getrennt */ } game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; lobbyKey = ''; syncMusic(); setTimeout(() => showMenu(typeof msg === 'string' ? msg : undefined), 100); }
 
 function updatePick() {
   if (game.phase !== 'pick' && !ui.screens.pick) return; if (game.phase !== 'pick') return;
@@ -177,7 +197,7 @@ async function bindAccount(ws = net.ws) {
 }
 function openLogin(initial) {
   menu.hide(); if (menu.lobby) menu.lobby.show(true);
-  loginScreen(ui, { initial, onDone: async () => { await bindAccount(); showMenu(); }, onGuest: () => { sessionStorage.setItem('fp_guest', '1'); showMenu(); } });
+  loginScreen(ui, { initial, onDone: async () => { await bindAccount(); loadAccountSettings(); showMenu(); }, onGuest: () => { sessionStorage.setItem('fp_guest', '1'); showMenu(); } });
 }
 // Links aus E-Mails: /?verify=TOKEN (E-Mail bestätigen) und /?reset=TOKEN (Passwort zurücksetzen). Der Token wird sofort aus der Adresszeile entfernt.
 async function handleMailLinks() {
@@ -194,6 +214,7 @@ function onAward(m) {
 }
 (async () => {
   await api.detect(); if (api.available) await api.restore();
+  loadAccountSettings();
   // Verknüpfungen von der Startseite: /play?auth=login|register und /play?join=CODE
   const qp = new URLSearchParams(location.search), wantAuth = qp.get('auth'), wantJoin = (qp.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
   if (wantAuth || qp.has('join')) history.replaceState({}, '', location.pathname);

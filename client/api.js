@@ -43,6 +43,7 @@ export const api = {
   reset(token, password, confirm) { return this.req('POST', '/reset', { token, password, confirm }); },
   verifyEmail(token) { return this.req('POST', '/verify', { token }); },
   resend(email) { return this.req('POST', '/resend', { email }); },
+  async saveSettings(settings, reset = false) { const j = await this.req('POST', '/me/settings', { settings, reset }); if (this.profile) this.profile.settings = j.settings; return j.settings; },   // ohne _emit(): ein Speichern soll das Menü nicht neu zeichnen
   async setAvatar(avatar) { const j = await this.req('POST', '/me/avatar', { avatar }); this.setProfile(j.profile); return j; },
   async setEmail(email, password) { const j = await this.req('POST', '/me/email', { email, password }); this.setProfile(j.profile); return j; },
   changePassword(current, password, confirm) { return this.req('POST', '/me/password', { current, password, confirm }); },
