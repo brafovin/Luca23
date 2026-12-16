@@ -7,12 +7,13 @@
 <link rel="stylesheet" href="/client/style.css">
 <link rel="stylesheet" href="/client/menu.css">
 <script type="importmap">
-{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/", "/server/db.js": "/client/localdb.js" } }
 </script>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="app"></div>
+<script>if (location.protocol === 'file:') document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;inset:0;z-index:99;background:#0b0f14;color:#d7dde6;font:16px/1.6 sans-serif;display:grid;place-items:center;text-align:center;padding:24px"><div><h2 style="letter-spacing:.2em">FRACTURE POINT</h2><p>Die Datei kann nicht direkt per Doppelklick geöffnet werden.<br>Bitte das Spiel über <b>„Spiel starten“</b> (Windows: <b>Spiel starten.bat</b>, Mac: <b>Spiel starten.command</b>, Linux: <b>start.sh</b>) starten.<br>Alternativ im Terminal: <code>npm run play</code></p></div></div>');</script>
 <script type="module" src="/client/main.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ export class UI {
   clear() { for (const k in this.screens) { this.screens[k].remove(); } this.screens = {}; }
   remove(name) { if (this.screens[name]) { this.screens[name].remove(); delete this.screens[name]; } }
   put(name, node) { this.remove(name); this.root.appendChild(node); this.screens[name] = node; return node; }
-  lock() { const c = document.getElementById('gl'); try { c.requestPointerLock(); } catch (e) {} }
+  lock() { const c = document.getElementById('gl'); try { const r = c.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }   // ohne frische Benutzeraktion lehnt der Browser ab: kein Fehler, das Pausenmenü fängt das ab
 
   menu(settings, maps, err) {
     const n = el('div', 'screen');

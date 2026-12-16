@@ -3,19 +3,26 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.
 
 // Die Anmeldung läuft über ein HttpOnly-Cookie, das der Browser selbst mitsendet. Es gibt hier bewusst kein Token in JavaScript/localStorage.
 export const api = {
-  profile: null, available: null, pay: false, mail: false, verify: false,
+  profile: null, available: null, local: false, pay: false, mail: false, verify: false,
   listeners: new Set(),
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   _emit() { for (const f of this.listeners) try { f(this.profile); } catch (e) { console.error(e); } },
   setProfile(p) { if (p) { this.profile = p; this._emit(); } },
 
-  // Ist ein Spielserver mit Konten erreichbar? (Auf statischem Hosting/Browser-Solo: nein)
+  // Spielserver mit Konten erreichbar? Sonst läuft der lokale Modus: dieselbe Wirtschaft (Shop, Battle Pass, Missionen) im Browser, Speicherung in localStorage.
+  // `available` heißt: Shop/Battle Pass/Missionen sind nutzbar (Server ODER lokal). `local` ist true ohne Server.
   async detect() {
     if (this.available !== null) return this.available;
-    try { const r = await fetch('/api/status', { cache: 'no-store' }); const j = await r.json(); this.available = !!j.ok; this.pay = !!j.pay; this.mail = !!j.mail; this.verify = !!j.verify; } catch { this.available = false; }
+    let server = false;
+    if (!/[?&]local\b/.test(location.search)) {
+      try { const r = await fetch('/api/status', { cache: 'no-store' }); const j = await r.json(); if (j && j.ok === true) { server = true; this.pay = !!j.pay; this.mail = !!j.mail; this.verify = !!j.verify; } } catch { /* kein Server */ }
+    }
+    this.local = !server; this.available = true;
+    if (this.local) { this._local = await import('./localapi.js'); this.setProfile(await this._local.handle('GET', '/me')); }
     return this.available;
   },
   async req(method, path, body) {
+    if (this.local) { return this._local.handle(method, path, body || {}); }
     const r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(method !== 'GET' ? { 'X-FP': '1' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin' });
     let j = {}; try { j = await r.json(); } catch { /* leer */ }
     if (!r.ok) {
@@ -41,7 +48,8 @@ export const api = {
   changePassword(current, password, confirm) { return this.req('POST', '/me/password', { current, password, confirm }); },
   async sessions() { return (await this.req('GET', '/sessions')).sessions; },
   revokeSession(id) { return this.req('POST', '/sessions/revoke', { id }); },
-  async wsTicket() { return (await this.req('POST', '/ws-ticket', {})).ticket; },
+  async wsTicket() { return this.local ? 'local' : (await this.req('POST', '/ws-ticket', {})).ticket; },
+  setName(name) { return this.req('POST', '/me/name', { name }).then(j => { this.setProfile(j.profile); return j; }); },
   async restore() { if (!(await this.detect())) return null; try { this.setProfile(await this.req('GET', '/me')); } catch { /* nicht angemeldet */ } return this.profile; },
   async refresh() { try { this.setProfile(await this.req('GET', '/me')); } catch { /* ignorieren */ } return this.profile; },
 

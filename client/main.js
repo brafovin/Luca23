@@ -28,7 +28,11 @@ const net = {
   local: false,
   connect() {
     const onclose = () => { if (inMatch || inRoom) { ui.clear(); game.stop(); hud.show(false); inMatch = inRoom = false; showMenu('Verbindung getrennt'); } };
-    const goLocal = async () => { this.local = true; this.ws = await createLocalSocket(e => handle(JSON.parse(e.data)), onclose); };
+    const goLocal = async () => {
+      this.local = true; this.ws = await createLocalSocket(e => handle(JSON.parse(e.data)), onclose);
+      if (api.local) await attachLocalEconomy();   // Rundenbelohnungen, Missionen und Skins auch im lokalen Modus
+      await bindAccount(this.ws);
+    };
     if (this.forceLocal) return goLocal();
     return new Promise((res, rej) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'; const ws = new WebSocket(`${proto}://${location.host}`); this.ws = ws;
@@ -38,7 +42,7 @@ const net = {
       ws.onmessage = e => handle(JSON.parse(e.data)); ws.onclose = () => { if (opened) onclose(); };
     });
   },
-  forceLocal: /[?&]local\b/.test(location.search) || /\.vercel\.app$|\.github\.io$/.test(location.hostname),
+  get forceLocal() { return api.local; },   // kein Spielserver erreichbar (oder ?local): Spiel-Server-Logik läuft im Browser
   send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
 };
 const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name, desc: m.desc }));
@@ -143,9 +147,18 @@ requestAnimationFrame(loop);
 // ---------------------------------------------------------------- Menü / Konto
 const menu = new Menu(ui, { settings, save, maps: mapList(), net: (t, d) => ui.cb.net(t, d), settingsPanel: () => ui.settingsPanel(settings, true), loginScreen: () => openLogin(), onLogout: () => { sessionStorage.removeItem('fp_guest'); openLogin(); } });
 function showMenu(err) { if (inMatch) return; menu.show(err); }
+// Lokaler Modus: Die im Browser laufende Spiel-Logik (hub/room) bekommt dieselben Konto-Hooks wie der Server, damit Runden Coins, XP,
+// Missionsfortschritt und Matchstatistik in das lokale Profil schreiben.
+async function attachLocalEconomy() {
+  const [hub, room, eco, loc] = await Promise.all([import('../server/hub.js'), import('../server/room.js'), import('../server/economy.js'), import('./localapi.js')]);
+  hub.hooks.ticket = t => { if (t !== 'local') return null; const a = loc.account(); return { id: a.id, name: a.name, sid: 'local' }; };
+  hub.hooks.loadout = id => eco.loadoutById(id);
+  room.hooks.award = (id, key, info) => { const r = eco.awardRound(id, key, info); loc.handle('GET', '/me').catch(() => {}); return r; };   // handle() sichert den Stand
+  room.hooks.match = (id, key, info) => { const r = eco.recordMatch(id, key, info); loc.handle('GET', '/me').catch(() => {}); return r; };
+}
 // Spiel-Verbindung mit dem Konto verknüpfen: Einmal-Ticket vom Server (die Sitzung selbst liegt im HttpOnly-Cookie)
 async function bindAccount(ws = net.ws) {
-  if (!api.profile || !ws || ws.readyState !== 1 || net.local) return;
+  if (!api.profile || !ws || ws.readyState !== 1) return;
   try { ws.send(JSON.stringify({ t: 'auth', ticket: await api.wsTicket() })); } catch (e) { console.warn('Konto-Anbindung der Verbindung fehlgeschlagen', e.message); }
 }
 function openLogin(initial) {
@@ -167,7 +180,7 @@ function onAward(m) {
 }
 (async () => {
   await api.detect(); if (api.available) await api.restore();
-  const link = api.available ? await handleMailLinks() : null;
+  const link = api.available && !api.local ? await handleMailLinks() : null;
   try { const { Lobby3D } = await import('./lobby3d.js'); const l = new Lobby3D(document.body); l.setQuality && l.setQuality(settings.quality); menu.setLobby(l); window.__lobby = l; } catch (e) { console.warn('3D-Lobby nicht verfügbar', e); }
   if (link && link.view === 'reset') openLogin(link);
   else if (api.available && !api.profile && (link || !sessionStorage.getItem('fp_guest'))) openLogin(link || undefined);

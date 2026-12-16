@@ -5,12 +5,23 @@ Angreifer (**VANGUARD**) gegen Verteidiger (**BASTION**): Drohnen aufklären, W�
 
 ## Starten
 
-```bash
-npm install
-npm start
-```
+**Ein Klick, ohne Terminal-Eingabe:**
 
-Dann `http://localhost:3000` öffnen (Chrome/Edge/Firefox, Maus erforderlich).
+| System | Datei |
+|---|---|
+| Windows | `Spiel starten.bat` (Doppelklick) |
+| macOS | `Spiel starten.command` (Doppelklick) |
+| Linux | `./start.sh` |
+| überall | `npm run play` |
+
+Der Starter installiert fehlende Pakete, startet den Spielserver selbst, wartet bis er antwortet und öffnet den Browser auf `http://localhost:3000`. Läuft der Server schon, öffnet er nur den Browser. Voraussetzung ist Node.js ab Version 18. `Strg+C` im Fenster beendet den Server.
+
+`npm start` startet weiterhin nur den Server (für Hosting). Die `index.html` per Doppelklick zu öffnen funktioniert nicht und zeigt einen Hinweis.
+
+**Lokaler Modus:** Ist kein Spielserver erreichbar (z. B. auf Vercel oder statischem Hosting) oder steht `?local` in der URL, laufen Shop, Battle Pass, Missionen und Inventar im Browser selbst. Der Stand liegt nur in diesem Browser (`localStorage`), ist nicht manipulationssicher und hat kein Konto. Premium-Pass (Stripe) und Mehrspieler brauchen den Spielserver. Mit Server gelten Konten und serverseitige Speicherung wie unten beschrieben.
+
+Test des Starters und aller API-Endpunkte: `node tools/startcheck.js`.
+
 Mehrspieler: Raum erstellen und den Code weitergeben, oder „Schnellspiel“. „Solo“ startet ein Match gegen Bots.
 Leere Plätze füllen Bots; Spieler können jederzeit einen Bot ersetzen.
 

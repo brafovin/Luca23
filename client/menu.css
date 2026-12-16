@@ -107,3 +107,8 @@ details.odds summary { cursor:pointer; font-size:12px; letter-spacing:.14em; col
 .psec .fld { margin-bottom:6px; } .banner { display:flex; gap:12px; align-items:center; justify-content:space-between; background:rgba(255,155,46,.1); border:1px solid rgba(255,155,46,.45); padding:9px 16px; margin:0 34px; font-size:13px; } .banner button { white-space:nowrap; }
 
 .prof.on { border-color:var(--acc); box-shadow:0 0 14px rgba(255,155,46,.3); } .prof img { border:1px solid rgba(255,255,255,.2); }
+
+.lokal { font-size:10px; letter-spacing:.18em; color:var(--acc); border:1px solid rgba(255,155,46,.5); padding:5px 9px; cursor:help; white-space:nowrap; }
+/* Kopfzeile: Navigation scrollt statt unter Coins/Profil zu laufen */
+.topbar nav { overflow-x:auto; scrollbar-width:none; } .topbar nav::-webkit-scrollbar { display:none; }
+@media (max-width:1500px) { .topbar { gap:12px; padding:14px 20px; } .nav { padding:10px 9px; letter-spacing:.12em; } .brand { font-size:20px; } .lokal { font-size:9px; padding:4px 7px; letter-spacing:.12em; } }

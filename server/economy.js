@@ -1,11 +1,17 @@
 // FRACTURE POINT – Konten, Coins, Shop, Packs, Battle Pass, Missionen (alles serverseitig maßgeblich)
-import crypto from 'crypto';
 import { db, save } from './db.js';
 import { AVATARS, DEFAULT_AVATAR, ITEM, ITEMS, PACKS, RARITY, SLOTS, DEFAULT_EQUIP, DEFAULT_OWNED, BP, BP_TIERS, BP_XP_PER_TIER, BP_SEASON, LEVEL_MAX, levelXp, levelReward,
   MISSION_POOL, CHALLENGES, ROUND_COINS, ROUND_XP, MAX_ROUND_AWARDS_PER_MATCH, PREMIUM_PRICE_CENTS, PREMIUM_CURRENCY, packPool } from '../shared/shop.js';
 
 export class EcoError extends Error { constructor(code, msg, status = 400) { super(msg); this.code = code; this.status = status; } }
-const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+// Zufall über WebCrypto (läuft identisch in Node und im Browser – die Wirtschaft kann auch im lokalen Browser-Modus laufen)
+const rndBytes = n => globalThis.crypto.getRandomValues(new Uint8Array(n));
+const hex = a => Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+function randInt(min, max) {   // gleichverteilt in [min, max), ohne Modulo-Verzerrung
+  const range = max - min, lim = Math.floor(4294967296 / range) * range; let x;
+  do { x = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]; } while (x >= lim);
+  return min + (x % range);
+}
 const now = () => Date.now();
 const STARTER_COINS = 250;
 export const DAILY_ROUND_COIN_CAP = 1500;   // Schutz vor Coin-Farming (AFK/Bot-Runden): max. Coins aus Runden pro Tag (UTC)
@@ -19,7 +25,7 @@ export const reservedName = n => RESERVED.has(n.toLowerCase());
 // Legt ein neues Konto mit Startwerten an. pw ist ein fertiger Passwort-Hash-Datensatz (auth.js), email wird dort geprüft.
 export function createAccount(name, pw, email = null) {
   const key = name.toLowerCase(); if (Object.hasOwn(db.names, key)) throw new EcoError('name_taken', 'Dieser Benutzername ist bereits vergeben.', 409);
-  const id = 'a_' + crypto.randomBytes(8).toString('hex');
+  const id = 'a_' + hex(rndBytes(8));
   const acct = { id, name, email, emailVerified: false, avatar: DEFAULT_AVATAR, pw, created: now(), lastLogin: null, coins: STARTER_COINS, xp: 0, level: 1, inv: [...DEFAULT_OWNED], equip: { ...DEFAULT_EQUIP },
     bp: { season: BP_SEASON.id, xp: 0, premium: false, free: [], prem: [] }, tokens: {}, stats: { kills: 0, heads: 0, wins: 0, rounds: 0, marks: 0, rf: 0, mp: 0, mw: 0, ml: 0 },
     mis: { day: '', list: [] }, chal: {}, rids: {}, log: [] };
@@ -117,12 +123,12 @@ export function buy(a, itemId, rid) {
 // Fairer Zufall: kryptografisch, Quoten je Platz aus shared/shop.js (werden dem Spieler vor dem Kauf angezeigt)
 function rollRarity(odds) {
   const order = Object.keys(RARITY); const tot = order.reduce((x, r) => x + odds[r], 0);
-  let x = crypto.randomInt(0, 1_000_000) / 1_000_000 * tot; for (const r of order) { if (odds[r] > 0 && x < odds[r]) return r; x -= odds[r]; }
+  let x = randInt(0, 1_000_000) / 1_000_000 * tot; for (const r of order) { if (odds[r] > 0 && x < odds[r]) return r; x -= odds[r]; }
   return order.reverse().find(r => odds[r] > 0);
 }
 function drawCards(pack) {
   const pool = packPool(), cards = [];
-  for (const slot of pack.slots) for (let i = 0; i < slot.n; i++) { const rar = rollRarity(slot.odds), l = pool.filter(it => it.rarity === rar); cards.push(l[crypto.randomInt(0, l.length)].id); }
+  for (const slot of pack.slots) for (let i = 0; i < slot.n; i++) { const rar = rollRarity(slot.odds), l = pool.filter(it => it.rarity === rar); cards.push(l[randInt(0, l.length)].id); }
   return cards;
 }
 export function openPack(a, packId, rid, useToken) {

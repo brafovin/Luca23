@@ -6,6 +6,7 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
+    "play": "node scripts/play.mjs",
     "test": "node tools/selftest.js"
   },
   "dependencies": {

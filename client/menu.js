@@ -40,7 +40,7 @@ export class Menu {
     const t = this.node && this.node.querySelector('.topbar'); if (!t) return; const p = this.p;
     t.innerHTML = `<div class="brand">FRACTURE<b>POINT</b></div>
       <nav>${TABS.filter(t => t[0] !== 'prof').map(([id, nm]) => `<button class="nav ${this.tab === id ? 'on' : ''}" data-tab="${id}">${nm}</button>`).join('')}</nav>
-      <div class="acct">${p ? `<div class="coins" title="Coins">${COIN}<b>${fmt(p.coins)}</b></div>
+      <div class="acct">${p && api.local ? '<span class="lokal" title="Kein Spielserver verbunden: Dein Fortschritt (Coins, Shop, Battle Pass, Missionen) wird nur in diesem Browser gespeichert. Für Konten, Mehrspieler und den Premium-Kauf das Spiel über die Startdatei starten.">LOKAL</span>' : ''}${p ? `<div class="coins" title="Coins">${COIN}<b>${fmt(p.coins)}</b></div>
         <button class="prof ${this.tab === 'prof' ? 'on' : ''}" data-act="profile" title="Profil"><img src="${avatarIcon(p.avatar || 'a1', 40)}" width="30" height="30" alt=""><span class="lv">${p.level}</span><span class="pn">${esc(p.name)}</span></button>`
         : `<button class="primary sm" data-act="login">${api.available === false ? 'Offline-Modus' : 'Anmelden'}</button>`}
         <button class="ico" data-act="settings" title="Einstellungen">⚙</button></div>`;
@@ -77,7 +77,7 @@ export class Menu {
       <div class="row"><button id="quick">Matchmaking</button><button id="create">Gruppe erstellen</button></div>
       <div class="row"><input id="code" maxlength="4" placeholder="GRUPPEN-CODE"><button id="join">Gruppe beitreten</button></div>
       <div class="err" id="err">${esc(this.err || '')}</div>
-      <p class="small">Gruppe: Erstelle eine Gruppen-Lobby, teile den Code mit Freunden und startet gemeinsam. Fehlende Plätze füllen Bots auf.</p></div>
+      <p class="small">${api.local ? 'Lokaler Modus: Solo gegen Bots. Matchmaking und Gruppen brauchen den Spielserver (Startdatei „Spiel starten“).' : 'Gruppe: Erstelle eine Gruppen-Lobby, teile den Code mit Freunden und startet gemeinsam. Fehlende Plätze füllen Bots auf.'}</p></div>
       <div class="panel rewards"><h3>Belohnungen pro Runde</h3><div class="rw"><span>Sieg</span><b>${COIN}100</b></div><div class="rw"><span>Niederlage</span><b>${COIN}50</b></div><div class="rw"><span>Pro Abschuss</span><b>+15 XP</b></div>
       <p class="small">${p ? 'Zusätzlich: tägliche Missionen und Herausforderungen im Tab „Missionen“.' : 'Nur mit Konto werden Coins und XP gutgeschrieben.'}</p></div>`;
     body.querySelectorAll('.mapcard').forEach(c => c.onclick = () => { this.ui.selMap = c.dataset.m; localStorage.setItem('fp_map', c.dataset.m); body.querySelectorAll('.mapcard').forEach(x => x.classList.toggle('sel', x === c)); });
@@ -226,6 +226,11 @@ export class Menu {
     else this.toast(r.dupe ? `${esc(ITEM[r.id].name)} (Duplikat) → +${r.refund} Coins` : `Neu: <b>${esc(ITEM[r.id].name)}</b>`, 'good');
   }
   premiumFlow() {
+    if (api.local) {
+      const ov = el('div', 'modal'); document.body.appendChild(ov);
+      ov.innerHTML = `<div class="mcard"><h2>Premium Battle Pass</h2><p>Der Kauf (einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b>) läuft über Stripe und wird erst nach einer vom Server bestätigten Zahlung freigeschaltet. Dafür muss das Spiel mit dem Spielserver laufen: Startdatei „Spiel starten“ bzw. <code>npm run play</code> – mit Stripe-Schlüsseln (siehe README).</p><p class="small">Die kostenlose Belohnungsspur kannst du auch jetzt schon nutzen.</p><div class="row"><button class="primary" id="no">Verstanden</button></div></div>`;
+      ov.querySelector('#no').onclick = () => ov.remove(); return;
+    }
     const ov = el('div', 'modal'); document.body.appendChild(ov);
     ov.innerHTML = `<div class="mcard"><h2>Premium Battle Pass</h2><p>${BP_SEASON.name} · einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b> (inkl. MwSt.) · keine Abo-Verlängerung.</p>
       <ul><li>Premium-Belohnungen auf allen 40 Stufen</li><li>Exklusive Skins: Sturmgold, Vorhut-Weiß, Prisma-Nimbus u. a.</li><li>Premium-Packs und zusätzliche Coins</li></ul>
@@ -256,7 +261,7 @@ export class Menu {
   // ------------------------------------------------------------ Profil / Konto-Sicherheit
   renderBanner() {
     const b = this.node && this.node.querySelector('.bnr'); if (!b) return; const p = this.p; b.innerHTML = '';
-    if (!p || this.tab === 'prof') return;
+    if (!p || this.tab === 'prof' || api.local) return;
     if (!p.email) b.innerHTML = '<div class="banner"><span>⚠ Für dieses Konto ist noch keine E-Mail-Adresse hinterlegt. Hinterlege eine, um dein Konto zu sichern und dein Passwort zurücksetzen zu können.</span><button class="primary sm" data-b="mail">Jetzt hinterlegen</button></div>';
     else if (!p.emailVerified) b.innerHTML = `<div class="banner"><span>✉ Deine E-Mail-Adresse <b>${esc(p.email)}</b> ist noch nicht bestätigt.</span><button class="sm" data-b="resend">Bestätigungs-Mail senden</button></div>`;
     const m = b.querySelector('[data-b="mail"]'); if (m) m.onclick = () => this.go('prof');
@@ -269,23 +274,29 @@ export class Menu {
     const eq = SLOTS.map(sl => { const it = ITEM[p.equip[sl]]; return it ? `<div class="icard owned" style="--r:${RARITY[it.rarity].color}"><div class="im"><img src="${itemIcon(it, 160, 108)}" alt=""></div><div class="ci"><span class="rar">${CATS[sl]}</span><b>${esc(it.name)}</b></div></div>` : ''; }).join('');
     body.innerHTML = `<div class="profwrap"><div class="panel pcard"><img class="av" src="${avatarIcon(p.avatar, 224)}" alt="Profilbild"><h2>${esc(p.name)}</h2>
         <div class="meta">LEVEL ${p.level} · ${fmt(p.xp)} / ${fmt(p.xpNext)} XP<div class="track" style="margin:6px 0"><i style="width:${lvPct}%"></i></div>${COIN}<b style="color:var(--txt)">${fmt(p.coins)}</b> Coins<br>Battle Pass Stufe ${p.bp.tier}${p.bp.premium ? ' · PREMIUM' : ''}<br>Dabei seit ${since}</div>
-        ${p.email ? `<div class="meta">${esc(p.email)}</div><span class="vbadge ${p.emailVerified ? 'ok' : 'no'}">${p.emailVerified ? 'E-MAIL BESTÄTIGT' : 'E-MAIL UNBESTÄTIGT'}</span>` : '<span class="vbadge no">KEINE E-MAIL HINTERLEGT</span>'}
-        <button id="out" style="margin-top:8px;width:100%">Abmelden</button></div>
+        ${api.local ? '<span class="vbadge no">LOKAL · NUR DIESER BROWSER</span>' : p.email ? `<div class="meta">${esc(p.email)}</div><span class="vbadge ${p.emailVerified ? 'ok' : 'no'}">${p.emailVerified ? 'E-MAIL BESTÄTIGT' : 'E-MAIL UNBESTÄTIGT'}</span>` : '<span class="vbadge no">KEINE E-MAIL HINTERLEGT</span>'}
+        ${api.local ? '' : '<button id="out" style="margin-top:8px;width:100%">Abmelden</button>'}</div>
       <div class="panel"><div class="scroll" style="display:flex;flex-direction:column;gap:18px">
         <section><h3>Profilbild</h3><div class="avgrid">${AVATARS.map(a => `<button data-av="${a}" class="${p.avatar === a ? 'on' : ''}" title="${a}"><img src="${avatarIcon(a, 96)}" alt=""></button>`).join('')}</div></section>
         <section><h3>Statistik</h3><div class="pstats"><div><b>${fmt(s.mw || 0)}</b><span>MATCHES GEWONNEN</span></div><div><b>${fmt(s.ml || 0)}</b><span>MATCHES VERLOREN</span></div><div><b>${rate}</b><span>SIEGQUOTE</span></div><div><b>${fmt(s.rounds)}</b><span>RUNDEN</span></div>
           <div><b>${fmt(s.wins)}</b><span>RUNDENSIEGE</span></div><div><b>${fmt(s.kills)}</b><span>ABSCHÜSSE</span></div><div><b>${fmt(s.heads)}</b><span>KOPFSCHÜSSE</span></div><div><b>${s.rounds ? (s.kills / s.rounds).toFixed(2) : '–'}</b><span>ABSCHÜSSE / RUNDE</span></div></div></section>
         <section><h3>Ausgerüstet <small>${owned} / ${total} Gegenstände im Inventar</small></h3><div class="invgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${eq}</div></section>
-        <section class="psec"><h3>Sicherheit</h3>${p.email ? '' : `<p class="small">Dieses Konto hat keine E-Mail-Adresse. Hinterlege eine, um dein Passwort per E-Mail zurücksetzen zu können.</p>
+        ${api.local ? `<section class="psec"><h3>Lokales Profil</h3><p class="small">Es ist kein Spielserver verbunden. Coins, Inventar, Battle Pass und Missionen werden in diesem Browser gespeichert (nicht geräteübergreifend, nicht manipulationssicher). Für Konten, Mehrspieler und den Premium-Kauf das Spiel über die Startdatei starten.</p>
+          <label class="fld"><span>Spielername</span><div class="inp"><input id="ln" type="text" maxlength="16" value="${esc(p.name)}"></div></label><div class="err" id="perr"></div><button class="primary" id="lnb">Name speichern</button></section>` : `<section class="psec"><h3>Sicherheit</h3>${p.email ? '' : `<p class="small">Dieses Konto hat keine E-Mail-Adresse. Hinterlege eine, um dein Passwort per E-Mail zurücksetzen zu können.</p>
           <label class="fld"><span>E-Mail-Adresse</span><div class="inp"><input id="se" type="text" maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div></label><label class="fld"><span>Aktuelles Passwort</span><div class="inp"><input id="sp" type="password" maxlength="200" autocomplete="current-password"></div></label><button class="primary" id="sgo">E-Mail hinterlegen</button><hr style="border-color:var(--line);width:100%">`}
           <h3 style="font-size:14px">Passwort ändern</h3>
           <label class="fld"><span>Aktuelles Passwort</span><div class="inp"><input id="pc" type="password" maxlength="200" autocomplete="current-password"></div></label>
           <label class="fld"><span>Neues Passwort</span><div class="inp"><input id="pn" type="password" maxlength="100" autocomplete="new-password"></div></label><div class="meter" id="pm" data-n="0"><i></i><i></i><i></i><i></i><b></b></div>
           <label class="fld"><span>Neues Passwort bestätigen</span><div class="inp"><input id="pq" type="password" maxlength="100" autocomplete="new-password"></div></label>
           <div class="err" id="perr"></div><button class="primary" id="pgo">Passwort ändern</button><p class="small">Beim Ändern werden alle anderen Geräte abgemeldet.</p>
-          <h3 style="font-size:14px">Angemeldete Geräte</h3><div id="sess"><p class="small">Lade …</p></div><button id="lall">Überall abmelden</button></section>
+          <h3 style="font-size:14px">Angemeldete Geräte</h3><div id="sess"><p class="small">Lade …</p></div><button id="lall">Überall abmelden</button></section>`}
       </div></div></div>`;
     body.querySelectorAll('[data-av]').forEach(b => b.onclick = () => this.act(async () => { await api.setAvatar(b.dataset.av); }));
+    if (api.local) {
+      body.querySelectorAll('.psec input').forEach(i => i.onkeydown = e => e.stopPropagation());
+      body.querySelector('#lnb').onclick = async () => { try { await api.setName(body.querySelector('#ln').value); this.toast('Name gespeichert.', 'good'); } catch (x) { body.querySelector('#perr').textContent = x.message; } };
+      return;
+    }
     body.querySelector('#out').onclick = async () => { await api.logout(); this.o.onLogout(); };
     const pn = body.querySelector('#pn'); pn.oninput = () => { const st = strength(pn.value, { name: p.name }), m = body.querySelector('#pm'); m.dataset.n = pn.value ? st.n : 0; m.querySelector('b').textContent = pn.value ? st.label : ''; };
     body.querySelectorAll('.psec input').forEach(i => i.onkeydown = e => e.stopPropagation());
