@@ -167,7 +167,9 @@ export class Bot {
         // Wegsuche ist begrenzt: höchstens eine pro Server-Tick (Rest wartet einen Tick), damit der Tick nie hängt
         if (room.pathBudget === undefined || room.pathBudget > 0) {
           if (room.pathBudget !== undefined) room.pathBudget--;
-          const tp = performance.now(); this.path = nav.path({ x: ex, y: m.y, z: ez }, goal); if (performance.now() - tp > 8) room.pathBudget = 0;   // teure Suche: weitere Bots erst im nächsten Tick this.pi = 0; this.goal = goal; this.repath = 2 + Math.random();
+          const tp = performance.now(); this.path = nav.path({ x: ex, y: m.y, z: ez }, goal); if (performance.now() - tp > 8) room.pathBudget = 0;
+          /* teure Suche (> 8 ms): weitere Bots erst im nächsten Tick */
+          this.pi = 0; this.goal = goal; this.repath = 2 + Math.random();
           if (!this.path) this.noPathT = 1.5 + Math.random();   // Ziel nicht erreichbar: nicht jeden Tick neu suchen
         }
       }
