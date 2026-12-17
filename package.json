@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server/server.js",
     "play": "node scripts/play.mjs",
-    "test": "node tools/selftest.js"
+    "test": "node tools/selftest.js",
+    "check": "node tools/mapaudit.js && node tools/walkcheck.js && node tools/mapcheck.js && node tools/balancecheck.js 8"
   },
   "dependencies": {
     "nodemailer": "^10.6.7",

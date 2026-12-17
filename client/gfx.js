@@ -124,7 +124,7 @@ export class Gfx {
     const add = (key, b) => { let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(b); };
     const bb = world.meta.bounds; this.propMeshes = []; const mer = this.mer = new Merger();
     for (const b of world.boxes) {
-      if (b.mat === 'invis' || b.k === 'door' || b.k === 'glass') continue;
+      if (b.mat === 'invis' || b.k === 'door' || b.k === 'glass' || b.hidden) continue;
       if (b.k === 'prop' && b.decor && !NOPROP.has(b.decor) && this.buildProp) {
         const o3 = this._mkProp(b.decor, b.ow ?? (b.x1 - b.x0), b.y1 - b.y0, b.od ?? (b.z1 - b.z0), b);
         if (o3) { o3.position.set((b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2); o3.rotation.y = (b.rot || 0) * Math.PI / 2; mer.addObject(o3, PROP_FAR[b.decor] || 100, true); continue; }

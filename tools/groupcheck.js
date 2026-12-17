@@ -20,10 +20,14 @@ const mk = async name => {
     else if (m.t === 'match') c.match = true;
     else if (m.t === 'phase') c.phase = m.phase;
     else if (m.t === 'kicked') c.kicked = true;
+    else if (m.t === 'left') c.left = true;
+    else if (m.t === 'dup') c.dup = true;
+    else if (m.t === 'authed') c.authed = m.ok;
   });
   c.ws.on('close', () => { c.closed = true; });
   await new Promise(r => c.ws.on('open', r)); c.id = ++nextSlot; return c;
 };
+const origMk = mk;
 const humans = c => (c.room ? c.room.players.filter(p => !p.bot) : []);
 
 // ---------------------------------------------------------------- Erstellen + Codes
@@ -101,6 +105,51 @@ ok(A.room.state === 'match' && A.room.players.length === 10 && humans(A).length 
 A.ws.close(); await until(() => B.room && B.room.host === B.me, 3000);
 ok(B.room.host === B.me, 'Verlässt der Leiter die Gruppe, übernimmt ein anderes Mitglied');
 B.ws.close();
+
+
+// ---------------------------------------------------------------- Verlassen, Leitungswechsel, Auflösen
+{
+  const L1 = await mk('L1'); await L1.go({ t: 'create', name: 'L1' }); await until(() => L1.code);
+  const L2 = await mk('L2'); await L2.go({ t: 'join', name: 'L2', code: L1.code }); await until(() => humans(L1).length === 2);
+  L1.ws.send(JSON.stringify({ t: 'leave' })); await until(() => L1.left && L2.room.host === L2.me);
+  ok(L1.left === true && humans(L2).length === 1 && L2.room.host === L2.me, 'Leiter verlässt die Gruppe („leave“): Leitung geht automatisch an das andere Mitglied, alle sehen die neue Liste');
+  await L1.go({ t: 'create', name: 'L1' }); await until(() => L1.room && L1.code !== L2.code);
+  ok(L1.code !== L2.code && humans(L1).length === 1, 'Wer eine Gruppe verlassen hat, kann sofort eine neue erstellen (ohne neue Verbindung)');
+  const oldCode = L2.code; L2.ws.send(JSON.stringify({ t: 'leave' })); await sleep(300);
+  const L3 = await mk('L3'); await L3.go({ t: 'join', name: 'L3', code: oldCode }); await until(() => L3.errs.length);
+  ok(L3.errs.length > 0 && !L3.room, 'Verlässt das letzte Mitglied die Gruppe, wird sie aufgelöst (Code ungültig)');
+  for (const c of [L1, L2, L3]) c.ws.close();
+}
+// ---------------------------------------------------------------- Gleichzeitige Beitritte auf den letzten Platz
+{
+  const H = await mk('Host'); await H.go({ t: 'create', name: 'Host' }); await until(() => H.code);
+  const fill = []; for (let i = 0; i < 8; i++) { const f = await mk('F' + i); fill.push(f); await f.go({ t: 'join', name: 'F' + i, code: H.code }); }
+  await until(() => humans(H).length === 9, 8000);
+  const racers = []; for (let i = 0; i < 6; i++) racers.push(await mk('R' + i));
+  await sleep(650);
+  for (const r of racers) r.ws.send(JSON.stringify({ t: 'join', name: r.name, code: H.code }));   // alle im selben Moment
+  await sleep(1200);
+  const winners = racers.filter(r => r.room), losers = racers.filter(r => !r.room && r.errs.length);
+  ok(humans(H).length === 10 && winners.length === 1 && losers.length === 5, `6 gleichzeitige Beitritte auf den letzten Platz: genau 1 Erfolg, 5 verständliche Absagen (Gruppe ${humans(H).length}/10, Erfolge ${winners.length})`);
+  const ids = new Set(H.room.players.map(p => p.id)); ok(ids.size === H.room.players.length, 'Keine doppelten Mitglieder-IDs in der Gruppenliste');
+  for (const c of [H, ...fill, ...racers]) c.ws.close();
+}
+// ---------------------------------------------------------------- Ein Konto nie doppelt
+{
+  const base = URL_.replace('ws://', 'http://'); const jar = { c: '' };
+  const api = async (m, p, b) => { const r = await fetch(base + '/api' + p, { method: m, headers: { 'Content-Type': 'application/json', 'X-FP': '1', ...(jar.c ? { Cookie: jar.c } : {}) }, body: b ? JSON.stringify(b) : undefined }); for (const c of (r.headers.getSetCookie ? r.headers.getSetCookie() : [])) if (/^fp_sid=/.test(c)) jar.c = c.split(';')[0]; return r.json().catch(() => ({})); };
+  const nm = 'Dup' + Date.now().toString(36).slice(-5); await api('POST', '/register', { name: nm, email: nm + '@example.com', password: 'Sturm-Adler-47!', confirm: 'Sturm-Adler-47!' }); await api('POST', '/login', { email: nm + '@example.com', password: 'Sturm-Adler-47!' });
+  const authed = async () => { const c = await mk(nm); const t = (await api('POST', '/ws-ticket', {})).ticket; c.ws.send(JSON.stringify({ t: 'auth', ticket: t })); await until(() => c.authed !== undefined); return c; };
+  const D1 = await authed(), D2 = await authed();
+  if (D1.authed && D2.authed) {
+    await D1.go({ t: 'create', name: nm }); await until(() => D1.code);
+    const O = await mk('Other'); await O.go({ t: 'join', name: 'Other', code: D1.code }); await until(() => humans(O).length === 2);
+    await D2.go({ t: 'join', name: nm, code: D1.code }); await until(() => D1.dup || D2.room, 3000); await sleep(400);
+    const same = O.room.players.filter(p => p.name === nm && !p.bot).length;
+    ok(D1.dup === true && same === 1, `Dasselbe Konto in zwei Fenstern: die ältere Verbindung wird aus der Gruppe genommen („dup“), die Liste zeigt das Konto nur einmal (${same}×)`);
+    for (const c of [D1, D2, O]) c.ws.close();
+  } else ok(false, 'WebSocket-Anmeldung mit Ticket funktioniert (Voraussetzung für den Konto-Test)');
+}
 
 // ---------------------------------------------------------------- Matchmaking
 const P = await mk('Privat'); await P.go({ t: 'create', name: 'Privat' }); await until(() => P.code);

@@ -19,6 +19,7 @@ export class World {
     this.grid = new Map();
     this._build();
     this._buildGrid();
+    this._sanitize();
     this._buildGates();
     this.baseCount = this.boxes.length;
     this._snapshotBase();
@@ -80,6 +81,102 @@ export class World {
     this._box('static', bd.x0 - t, 0, bd.z1, bd.x1 + t, h, bd.z1 + t, 'invis');
     this._box('static', bd.x0 - t, 0, bd.z0, bd.x0, h, bd.z1, 'invis');
     this._box('static', bd.x1, 0, bd.z0, bd.x1 + t, h, bd.z1, 'invis');
+  }
+
+
+  // ---------------------------------------------------------------- Aufräumen der Kartenausstattung
+  // Läuft einmal beim Aufbau (Server UND Client, rein deterministisch) und korrigiert Platzierungsfehler der Kartendaten:
+  //  1) Wandobjekte (Feuerlöscher, Bilder, Whiteboards, Fernseher, Uhren, Poster) werden an eine freie Wandfläche gesetzt – nie auf Türen, Fenster oder mitten in den Raum.
+  //  2) Doppelte Objekte und sich überlagernde feste Möbel werden entfernt (das kleinere/spätere weicht).
+  //  3) Türbereiche (1 m vor/hinter jeder Tür bzw. jedem Durchgang) und Treppen samt Podesten bleiben frei.
+  // Entfernte Boxen bekommen hidden = true (nicht solide, nicht gezeichnet), damit alle Box-Indizes (Wände, Türen) gleich bleiben.
+  _sanitize() {
+    const log = this.meta.fixes = { moved: 0, hiddenOverlap: 0, hiddenDoor: 0, hiddenStairs: 0, hiddenDupe: 0, hiddenDeco: 0, items: [] };
+    const hide = (b, why) => { b.hidden = true; b.solid = false; log['hidden' + why]++; log.items.push(`${b.decor || b.kind || b.k}@${(((b.x0 ?? b.x) + (b.x1 ?? b.x)) / 2).toFixed(1)},${(((b.z0 ?? b.z) + (b.z1 ?? b.z)) / 2).toFixed(1)} (${why})`); };
+    const EXEMPT = new Set(['wall', 'rail', 'hedge', 'tree', 'bush', 'lampost', 'bollard', 'planter', 'container', 'forklift', 'car', 'van', 'dumpster', 'barrel', 'pallet', 'crate']);
+    const wallBoxes = this.boxes.filter(b => (b.k === 'panel' || b.k === 'static') && b.mat !== 'invis' && !b.slab && !b.step && !b.gate && b.y1 - b.y0 > 0.2 && Math.min(b.x1 - b.x0, b.z1 - b.z0) <= 0.6 && Math.max(b.x1 - b.x0, b.z1 - b.z0) <= 12 && !b.lintel && !b.sill);
+    const solidAt = (x, y, z) => this.queryAABB(x - 0.02, y - 0.02, z - 0.02, x + 0.02, y + 0.02, z + 0.02, b => (b.k === 'panel' || b.k === 'static') && !b.slab && !b.step && !b.gate) !== null;
+    const aabbOverlap = (a, b, e = 0) => a.x1 > b.x0 + e && a.x0 < b.x1 - e && a.y1 > b.y0 + e && a.y0 < b.y1 - e && a.z1 > b.z0 + e && a.z0 < b.z1 - e;
+    // ---- 1) Wandobjekte
+    const WALLDECO = new Set(['extinguisher', 'picture', 'whiteboard', 'tvscreen', 'poster', 'clock']);
+    const placed = []; const decor = this.meta.decor;
+    const boxOf = (d, x, z, rot) => { const w = d.ow ?? d.w, dd = d.od ?? d.d, sw = rot % 2 === 0; const hx = (sw ? w : dd) / 2, hz = (sw ? dd : w) / 2; return { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0: d.y, y1: d.y + d.h }; };
+    const front = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    const okSpot = (d, x, z, rot) => {
+      const bb = boxOf(d, x, z, rot), n = front[rot], w = d.ow ?? d.w, dd = d.od ?? d.d, ym = d.y + d.h / 2;
+      // Rückseite komplett an der Wand (5 Punkte über die Breite), Vorderseite frei (kein Möbel/keine Tür direkt davor), keine Überlagerung mit anderen Wandobjekten
+      const tx = n[0] === 0 ? 1 : 0, tz = n[0] === 0 ? 0 : 1;
+      for (let k = -2; k <= 2; k++) { const o = k * (w / 2 - 0.02) / 2; if (!solidAt(x - n[0] * (dd / 2 + 0.04) + tx * o, ym, z - n[1] * (dd / 2 + 0.04) + tz * o)) return false; }
+      if (this.queryAABB(bb.x0, bb.y0 + 0.05, bb.z0, bb.x1, bb.y1 - 0.05, bb.z1, b => b.k === 'prop' || b.k === 'door' || b.k === 'glass') !== null) return false;
+      for (const o of this.openings) { const ow = o.w / 2 + 0.1; if (Math.abs(x - o.x) < ow + (o.alongX ? w / 2 : 0.15) && Math.abs(z - o.z) < ow + (o.alongX ? 0.15 : w / 2) && d.y < o.y + 2.3 && d.y + d.h > o.y) return false; }
+      for (const q of placed) if (aabbOverlap(bb, q, 0.01) && q.fl === Math.floor((d.y + 0.01) / FLOOR_H)) return false;
+      return true;
+    };
+    for (const d of [...decor]) {
+      if (d.t !== 'prop' || !WALLDECO.has(d.kind)) continue;
+      const rot0 = (d.rot || 0) & 3;
+      if (okSpot(d, d.x, d.z, rot0)) { placed.push({ ...boxOf(d, d.x, d.z, rot0), fl: Math.floor((d.y + 0.01) / FLOOR_H) }); continue; }
+      // neue Wandfläche suchen: nahe, freie Fläche; Abstand je Kandidat = Entfernung zur ursprünglichen Position
+      const dd = d.od ?? d.d, ym = d.y + d.h / 2; let best = null, bd = 1e9;
+      for (const wb of wallBoxes) {
+        if (ym < wb.y0 - 0.01 || ym > wb.y1 + 0.01) continue;
+        if (wb.x1 < d.x - 3 || wb.x0 > d.x + 3 || wb.z1 < d.z - 3 || wb.z0 > d.z + 3) continue;
+        const alongX = (wb.x1 - wb.x0) >= (wb.z1 - wb.z0);
+        for (const side of [1, -1]) {
+          const rot = alongX ? (side > 0 ? 0 : 2) : (side > 0 ? 1 : 3);
+          for (const off of [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9, -1.2, 1.2, -1.6, 1.6]) {
+            let x, z;
+            if (alongX) { x = Math.min(Math.max(d.x + off, wb.x0 + 0.05), wb.x1 - 0.05); z = side > 0 ? wb.z1 + dd / 2 + 0.005 : wb.z0 - dd / 2 - 0.005; }
+            else { z = Math.min(Math.max(d.z + off, wb.z0 + 0.05), wb.z1 - 0.05); x = side > 0 ? wb.x1 + dd / 2 + 0.005 : wb.x0 - dd / 2 - 0.005; }
+            const dist = Math.hypot(x - d.x, z - d.z); if (dist >= 2.6) continue;
+            if (!okSpot(d, x, z, rot)) continue;
+            // Bewertung: nah an der ursprünglichen Stelle, aber auf der Seite mit mehr freiem Raum davor (Flur/Raum statt dicht an einer Wand);
+            // Feuerlöscher und Notausgangsschilder gehören besonders in die Gänge
+            const fr = front[rot], h0 = this.raycast(x + fr[0] * 0.05, ym, z + fr[1] * 0.05, fr[0], 0, fr[1], 4, null), free = h0 ? Math.min(4, h0.t) : 4;
+            let corr = 0;   // Gang-Bonus für Feuerlöscher: lange freie Strecke entlang der Wandfläche (Flur) statt Raumwand
+            if (d.kind === 'extinguisher') { const tx = Math.abs(fr[1]), tz = Math.abs(fr[0]); const a = this.raycast(x + fr[0] * 0.5, ym, z + fr[1] * 0.5, tx, 0, tz, 8, null), c = this.raycast(x + fr[0] * 0.5, ym, z + fr[1] * 0.5, -tx, 0, -tz, 8, null); corr = ((a ? a.t : 8) + (c ? c.t : 8)) / 16 * 2.5; }
+            const score = dist - free * (d.kind === 'extinguisher' ? 0.3 : 0.2) - corr;
+            if (score >= bd) continue;
+            bd = score; best = { x, z, rot };
+          }
+        }
+      }
+      if (best) { d.x = best.x; d.z = best.z; d.rot = best.rot; log.moved++; log.items.push(`${d.kind} versetzt auf ${d.x.toFixed(1)},${d.z.toFixed(1)}`); placed.push({ ...boxOf(d, d.x, d.z, best.rot), fl: Math.floor((d.y + 0.01) / FLOOR_H) }); }
+      else { decor.splice(decor.indexOf(d), 1); log.hiddenDeco++; log.items.push(`${d.kind}@${d.x.toFixed(1)},${d.z.toFixed(1)} ohne freie Wand entfernt`); }
+    }
+    // doppelte Dekoration (gleiche Art an fast derselben Stelle)
+    const seen = [];
+    for (const d of [...decor]) { if (d.t !== 'prop') continue; if (seen.some(q => q.kind === d.kind && Math.abs(q.x - d.x) < 0.12 && Math.abs(q.z - d.z) < 0.12 && Math.abs(q.y - d.y) < 0.12)) { decor.splice(decor.indexOf(d), 1); log.hiddenDupe++; } else seen.push(d); }
+    // ---- 2) feste Möbel: Doppelte und Überlagerungen
+    const props = this.boxes.filter(b => b.k === 'prop' && b.decor && !b.hidden);
+    const area = b => (b.x1 - b.x0) * (b.z1 - b.z0);
+    for (let i = 0; i < props.length; i++) for (let j = i + 1; j < props.length; j++) {
+      const a = props[i], b = props[j]; if (a.hidden || b.hidden || a.decor === 'wall' || b.decor === 'wall') continue;
+      const ix = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), iy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0), iz = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+      if (ix <= 0.08 || iy <= 0.1 || iz <= 0.08) continue;
+      if (['rail', 'tree', 'bush', 'hedge'].includes(a.decor) || ['rail', 'tree', 'bush', 'hedge'].includes(b.decor)) continue;
+      const dupe = a.decor === b.decor && ix > 0.6 * Math.min(a.x1 - a.x0, b.x1 - b.x0) && iz > 0.6 * Math.min(a.z1 - a.z0, b.z1 - b.z0);
+      hide(area(a) >= area(b) ? b : a, dupe ? 'Dupe' : 'Overlap');
+    }
+    // ---- 3) Türbereiche und Treppen freihalten
+    const furn = this.boxes.filter(b => b.k === 'prop' && b.decor && !b.hidden && !EXEMPT.has(b.decor));
+    for (const o of this.openings) {
+      if (o.t === 'window') continue;
+      const hw = o.w / 2 + 0.25, dp = 1.0, z = o.alongX ? { x0: o.x - hw, x1: o.x + hw, z0: o.z - dp, z1: o.z + dp } : { x0: o.x - dp, x1: o.x + dp, z0: o.z - hw, z1: o.z + hw };
+      const zone = { ...z, y0: o.y + 0.05, y1: o.y + 1.9 };
+      for (const b of furn) if (!b.hidden && aabbOverlap(b, zone, 0.02)) hide(b, 'Door');
+    }
+    for (const st of this.meta.stairs) {
+      const d = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[st.dir], m = 1.3, lat = 0.15;
+      // unten: Lauf plus Auftritt davor (1,3 m); oben: Austritt durch das Deckenloch samt Podest
+      const bottom = { x0: st.hole[0] - (d[0] > 0 ? m : lat), x1: st.hole[2] + (d[0] < 0 ? m : lat), z0: st.hole[1] - (d[1] > 0 ? m : lat), z1: st.hole[3] + (d[1] < 0 ? m : lat) };
+      const top = { x0: st.hole[0] - (d[0] < 0 ? m : lat), x1: st.hole[2] + (d[0] > 0 ? m : lat), z0: st.hole[1] - (d[1] < 0 ? m : lat), z1: st.hole[3] + (d[1] > 0 ? m : lat) };
+      for (const [zr, y0] of [[bottom, st.y0], [top, st.y0 + FLOOR_H]]) {
+        const zone = { ...zr, y0: y0 + 0.05, y1: y0 + 1.9 };
+        for (const b of furn) if (!b.hidden && aabbOverlap(b, zone, 0.02)) hide(b, 'Stairs');
+      }
+    }
+    this._buildGrid();
   }
 
   _slab(y, x0, z0, x1, z1, holes, mat) {

@@ -52,6 +52,8 @@ export function handleConnection(ws) {
         room = mkRoom(m.t === 'solo' ? 'solo' : 'group'); if (MAP_OK.includes(m.map)) room.mapId = m.map;
       }
       if (ws.room) leave(ws);   // erst nach bestandenen Prüfungen die alte Gruppe verlassen (ein Spieler ist nie in zwei Räumen)
+      // Ein Konto ist nie doppelt in Gruppen: Meldet es sich in einem zweiten Fenster an, wird die ältere Verbindung aus ihrer Gruppe genommen
+      if (ws.acct) for (const o of conns) if (o !== ws && o.acct === ws.acct && o.room) { const old = o.room; leave(o); try { o.send(JSON.stringify({ t: 'dup' })); } catch { /* Verbindung weg */ } void old; }
       const p = room.addHuman(ws, ws.name);
       if (!p) { if (room.humans().length === 0) room.destroy(); return fail(ws, 'Der Raum ist voll.'); }
       if (ws.acct) { p.acct = ws.acct; p.sk = hooks.loadout ? hooks.loadout(ws.acct) : null; if (room.state === 'match') room.broadcast(room.picksMsg()); }
@@ -61,6 +63,7 @@ export function handleConnection(ws) {
       if (m.t === 'solo') { p.team = 0; room.startMatch(); }
       return;
     }
+    if (m.t === 'leave') { if (ws.room) { leave(ws); ws.send(JSON.stringify({ t: 'left' })); } return; }   // Gruppe verlassen, Verbindung bleibt
     if (ws.room) { const p = ws.room.players.get(ws.pid); if (p) ws.room.onMessage(p, m); }
   });
   ws.on('close', () => { conns.delete(ws); leave(ws); });

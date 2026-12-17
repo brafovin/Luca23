@@ -3,7 +3,7 @@
 const PI = Math.PI, FH = 3.2;
 export const CAMPUS_ROOMS = [];
 
-const D = (c, w = 1.1, sw = 1) => ({ t: 'door', c, w, sw });
+const D = (c, w = 1.2, sw = 1) => ({ t: 'door', c, w, sw });   // 1,2 m: Spieler (Radius 0,3) und Bots passen auch bei außermittigem Lauf sicher durch
 const Wn = (c, w = 1.6) => ({ t: 'window', c, w });
 const A = (c, w = 1.8) => ({ t: 'arch', c, w });
 const OPP = { in: 'out', out: 'in', '+u': '-u', '-u': '+u' };

@@ -77,7 +77,7 @@ export class Menu {
       <div class="row"><button id="quick">Matchmaking</button><button id="create">Gruppe erstellen</button></div>
       <div class="row"><input id="code" maxlength="4" placeholder="GRUPPEN-CODE"><button id="join">Gruppe beitreten</button></div>
       <div class="err" id="err">${esc(this.err || '')}</div>
-      <p class="small">${api.local ? 'Lokaler Modus: Solo gegen Bots. Matchmaking und Gruppen brauchen den Spielserver (Startdatei „Spiel starten“).' : 'Gruppe: Erstelle eine Gruppen-Lobby, teile den Code mit Freunden und startet gemeinsam. Fehlende Plätze füllen Bots auf.'}</p></div>
+      <p class="small">${api.local ? 'Lokaler Modus (ohne Spielserver): Gruppe und Matchmaking laufen mit Bots in diesem Browser. Freunde können nur mit dem Spielserver beitreten (Startdatei „Spiel starten“ bzw. npm run play).' : 'Gruppe: Erstelle eine Gruppen-Lobby, teile den Code mit Freunden und startet gemeinsam. Fehlende Plätze füllen Bots auf.'}</p></div>
       <div class="panel rewards"><h3>Belohnungen pro Runde</h3><div class="rw"><span>Sieg</span><b>${COIN}100</b></div><div class="rw"><span>Niederlage</span><b>${COIN}50</b></div><div class="rw"><span>Pro Abschuss</span><b>+15 XP</b></div>
       <p class="small">${p ? 'Zusätzlich: tägliche Missionen und Herausforderungen im Tab „Missionen“.' : 'Nur mit Konto werden Coins und XP gutgeschrieben.'}</p></div>`;
     body.querySelectorAll('.mapcard').forEach(c => c.onclick = () => { this.ui.selMap = c.dataset.m; localStorage.setItem('fp_map', c.dataset.m); body.querySelectorAll('.mapcard').forEach(x => x.classList.toggle('sel', x === c)); });

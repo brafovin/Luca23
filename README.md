@@ -65,6 +65,13 @@ Menü → ⚙ oder Pause → „Einstellungen“ (Tabs): **Steuerung**, **Maus &
 - **Startpunkte:** Angreifer bevorzugt ohne Sichtlinie zu den Verteidiger-Startpunkten, zufällige Reihenfolge; Verteidiger an zufälligen, nie doppelten Punkten und mit Blick zum Angreifer-Zugang.
 - Wegsuche ist begrenzt (eine pro Server-Tick, siehe Abschnitt Performance), die Balance lässt sich mit einer Simulation ohne Netzwerk prüfen (Raum direkt mit Bots laufen lassen).
 
+## Karten-Ausstattung und Kollisionen
+
+- **Aufräumen beim Aufbau** (`World._sanitize`, `shared/world.js`, Server und Client identisch, deterministisch – nach jedem Neustart dieselbe Karte): Wandobjekte (Feuerlöscher, Bilder, Whiteboards, Fernseher, Uhren, Poster) werden mit der Rückseite an eine freie Wandfläche gesetzt – nie auf Türen oder Fenster; Feuerlöscher bevorzugt in Gängen. Sich überlagernde oder doppelte feste Möbel werden entfernt (das kleinere weicht), Türbereiche (1 m davor/dahinter) und Treppen samt Podesten bleiben frei. Entfernte Möbel sind weder sichtbar noch solide (`hidden`); die Box-Indizes bleiben unverändert.
+- **Navigation/Bewegung:** Bots laufen Türen durch die Mitte, auf Treppen nur über die Stufen; das Navigationsnetz rechnet mit der echten Spielerkapsel (Radius 0,3, Kopf 2,05 m). Campus-Türen sind 1,2 m breit.
+- **Prüfungen:** `node tools/mapaudit.js` (Ausstattung, deterministisch), `node tools/walkcheck.js` (echte Spielerbewegung von Punkt zu Punkt, alle Türen offen: darf nirgends hängen bleiben), `node tools/mapcheck.js` (Erreichbarkeit, Türen, Props in Wänden). Zusammen: `npm run check`.
+- Unsichtbare Kollisionen gibt es nur am Kartenrand und als Eingangssperren der Vorbereitungsphase; die Hitboxen der Möbel entsprechen den sichtbaren Modellen.
+
 ## Rundenablauf und Vorbereitungsphase (15 Sekunden)
 
 Jede Runde läuft in genau drei Phasen, alle vom Server gesteuert (`Room.tick`, Phasenzeiten in `RULES`, `shared/data.js`):
@@ -84,9 +91,9 @@ Test: `PORT=3300 FP_DEBUG=1 node server/server.js`, dann `URL=ws://localhost:330
 - **Gruppe erstellen**: eigener, eindeutiger 4-stelliger Code (ohne verwechselbare Zeichen 0/O/1/I). Freunde treten über „Gruppe beitreten“ bei (Groß-/Kleinschreibung egal). Freunde landen standardmäßig im selben Team.
 - **Gruppenleiter** wählt Karte und startet; er kann Mitglieder entfernen (✕) und die Leitung übergeben (★). Teamwechsel kann jeder. Maximal 10 Spieler, 5 pro Team; verlässt der Leiter die Gruppe, übernimmt ein anderes Mitglied. Beim Start gelangen alle Mitglieder gemeinsam ins Match, freie Plätze füllen Bots auf.
 - **Matchmaking**: öffentliche Suchlobbys (nie private Gruppen). Es startet nach 12 s automatisch oder sofort bei voller Lobby. Nach dem Match bleiben die Spieler als Gruppe zusammen.
-- Schutz: Doppelklick-/Spam-Sperre beim Erstellen/Beitreten, ein Spieler ist nie in zwei Räumen, höchstens 300 gleichzeitige Räume. Solo-Räume sind nicht per Code beitretbar.
+- Schutz: Doppelklick-/Spam-Sperre beim Erstellen/Beitreten, ein Spieler ist nie in zwei Räumen, ein Konto nie doppelt (meldet es sich in einem zweiten Fenster an, wird die ältere Verbindung aus der Gruppe genommen), `leave` verlässt die Gruppe ohne die Verbindung zu schließen (Leitung geht automatisch weiter, leere Gruppen werden aufgelöst), höchstens 300 gleichzeitige Räume. Solo-Räume sind nicht per Code beitretbar.
 
-Test: `URL=ws://localhost:3300 node tools/groupcheck.js`.
+Im lokalen Modus (ohne Spielserver) funktionieren eigene Gruppe und Matchmaking mit Bots im Browser, Beitreten per Code braucht den Server. Test: `URL=ws://localhost:3300 node tools/groupcheck.js` (inkl. gleichzeitiger Beitritte auf den letzten Platz, Leiterwechsel, Auflösen, Doppelanmeldung).
 
 ## Spielprinzip
 

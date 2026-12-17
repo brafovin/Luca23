@@ -174,7 +174,7 @@ export class Bot {
         }
       }
       if (this.path) {
-        while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi].x - ex, this.path[this.pi].z - ez) < 0.5 && Math.abs(this.path[this.pi].y - m.y) < 0.9) this.pi++;
+        while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi].x - ex, this.path[this.pi].z - ez) < (this.path[this.pi].step || Math.abs(this.path[this.pi].y - m.y) > 0.1 ? 0.28 : 0.5) && this.path[this.pi].y - m.y < 0.35) this.pi++;   // auf Treppen genau über die Stufen laufen, nicht seitlich abkürzen
         const n = this.path[Math.min(this.pi, this.path.length - 1)];
         // gerade Linie überspringen: nimm den entferntesten sichtbaren Knoten (näherungsweise)
         const dx = n.x - ex, dz = n.z - ez, dl = Math.hypot(dx, dz);

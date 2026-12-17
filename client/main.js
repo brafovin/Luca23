@@ -66,7 +66,7 @@ const mapList = () => Object.entries(MAPS).map(([id, m]) => ({ id, name: m.name,
 const ui = new UI(root, {
   save, apply: () => { gfx.applySettings(); menu.lobby && menu.lobby.setQuality && menu.lobby.setQuality(settings.quality); audio.setVolume(settings.volume); audio.setMusic(settings.music); game.applyKeys(); if (gfx.W && (settings.weather || '') !== (gfx.weatherOverride || '')) { gfx.weatherOverride = settings.weather || null; gfx.weather.apply(gfx.W.mapId, gfx.weatherOverride); } },
   net: async (t, data) => { if (['create', 'join', 'quick', 'solo'].includes(t)) { if (netBusy) return; netBusy = true; setTimeout(() => { netBusy = false; }, 900); }   // Doppelklick-Schutz
-    try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Mehrspieler benötigt einen Spielserver (npm start). Hier ist nur Solo gegen Bots möglich.'); if (t === 'create' || t === 'quick') t = 'solo'; } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
+    try { if (!net.ws || net.ws.readyState !== 1) await net.connect(); audio.init(); if (net.local) { if (t === 'join') throw new Error('Beitreten per Code geht nur mit dem Spielserver (Startdatei „Spiel starten“ bzw. npm run play). Eine eigene Gruppe oder Matchmaking mit Bots kannst du auch hier nutzen.'); } net.send({ t, ...data }); } catch (e) { showMenu(e.message); } },
 });
 const game = new Game({ gfx, audio, hud, net, settings, ui });
 gfx.weatherOverride = settings.weather || new URLSearchParams(location.search).get('weather') || null;
@@ -84,6 +84,7 @@ function handle(m) {
   switch (m.t) {
     case 'welcome': game.me.id = m.id; inRoom = true; break;
     case 'error': if (inRoom && room && room.state === 'lobby') ui.lobbyNote && ui.lobbyNote(m.msg); else showMenu(m.msg); break;
+    case 'dup': leave('Dein Konto wurde in einem anderen Fenster verwendet – du wurdest aus der Gruppe genommen.'); break;
     case 'kicked': leave('Du wurdest vom Gruppenleiter aus der Gruppe entfernt.'); break;
     case 'authed': if (!m.ok && api.profile) { api.refresh(); } break;   // Server hat die Sitzung beendet → Profilstatus neu prüfen
     case 'award': onAward(m); break;
@@ -141,7 +142,7 @@ function renderLobby() {
   ui.lobby(room, game.me.id, t => net.send({ t: 'team', team: t }), mp => net.send({ t: 'map', map: mp }), () => net.send({ t: 'start' }), () => leave(), text => net.send({ t: 'chat', text }),
     { kick: id => net.send({ t: 'kick', id }), host: id => net.send({ t: 'host', id }) });
 }
-function leave(msg) { try { net.ws.close(); } catch { /* schon getrennt */ } game.stop(); ui.clear(); hud.show(false); inMatch = inRoom = false; room = null; lobbyKey = ''; syncMusic(); setTimeout(() => showMenu(typeof msg === 'string' ? msg : undefined), 100); }
+function leave(msg) { inMatch = inRoom = false; try { net.ws.close(); } catch { /* schon getrennt */ } game.stop(); ui.clear(); hud.show(false); room = null; lobbyKey = ''; syncMusic(); setTimeout(() => showMenu(typeof msg === 'string' ? msg : undefined), 100); }
 
 function updatePick() {
   if (game.phase !== 'pick' && !ui.screens.pick) return; if (game.phase !== 'pick') return;
