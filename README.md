@@ -16,6 +16,8 @@ Angreifer (**VANGUARD**) gegen Verteidiger (**BASTION**): Drohnen aufklären, W�
 
 Der Starter installiert fehlende Pakete, startet den Spielserver selbst, wartet bis er antwortet und öffnet den Browser auf `http://localhost:3000`. Läuft der Server schon, öffnet er nur den Browser. Voraussetzung ist Node.js ab Version 18. `Strg+C` im Fenster beendet den Server.
 
+**Konfiguration:** Einstellungen wie die Stripe-Schlüssel stehen in der Datei `.env` im Projektordner (Vorlage: `.env.example`). Der Server liest sie bei jedem Start – auch bei `npm run play`, `npm start` und `Spiel starten`. Mit echten Umgebungsvariablen (z. B. auf einem Server) gehen dieselben Namen; gesetzte Umgebungsvariablen haben Vorrang vor `.env`. Die Datei `.env` ist von Git ausgeschlossen und darf nie veröffentlicht werden.
+
 `npm start` startet weiterhin nur den Server (für Hosting). Die `index.html` per Doppelklick zu öffnen funktioniert nicht und zeigt einen Hinweis.
 
 **Lokaler Modus:** Ist kein Spielserver erreichbar (z. B. auf Vercel oder statischem Hosting) oder steht `?local` in der URL, laufen Shop, Battle Pass, Missionen und Inventar im Browser selbst. Der Stand liegt nur in diesem Browser (`localStorage`), ist nicht manipulationssicher und hat kein Konto. Premium-Pass (Stripe) und Mehrspieler brauchen den Spielserver. Mit Server gelten Konten und serverseitige Speicherung wie unten beschrieben.
@@ -145,24 +147,35 @@ Mit `npm start` läuft ein Konto-System (Registrierung/Login im Spiel, Abschnitt
 
 - **Coins/XP:** nach jeder Runde aus dem autoritativen Rundenergebnis (Sieg 100, Niederlage 50 Coins; XP pro Runde/Abschuss), nur für Spieler, die mitgespielt haben; je Konto+Runde einmal, max. 12 belohnte Runden pro Match. Dazu tägliche Missionen, Herausforderungen und Levelaufstiege.
 - **Shop/Packs/Inventar:** `shared/shop.js` ist der Katalog (Skins, Outfits, Anhänger, Emotes, Packs mit offenen Wahrscheinlichkeiten). Jede Kauf-/Pack-Anfrage trägt eine ID (Doppelklick/Wiederholung bucht nie doppelt), Besitz wird serverseitig geprüft; Duplikate aus Packs werden zu Coins.
-- **Premium Battle Pass (3,00 €):** Zahlung über Stripe Checkout. Freischaltung nur nach serverseitig verifizierter Zahlung (Webhook mit Signaturprüfung und/oder Abfrage der Sitzung bei Stripe; Betrag, Währung, Produkt, Konto werden geprüft; idempotent).
+- **Premium Battle Pass (3,00 €):** einmalige Zahlung über Stripe Checkout, keine Abo-Verlängerung. Freigeschaltet wird nur nach einer Zahlung, die der **Server selbst** bei Stripe bestätigt hat (Abfrage der Sitzung bei der Rückkehr und/oder Webhook mit Signaturprüfung). Betrag (3,00 €), Währung, Produkt und Konto werden hart geprüft, die Buchung ist idempotent (Doppelklick, Webhook + Rückkehr, Wiederholung), und `bp.premium` steht dauerhaft in `data/db.json`. Der Client kann nichts freischalten; ohne Stripe-Konfiguration bleibt der Pass gesperrt und das Spiel sagt das ehrlich.
 
-Umgebungsvariablen für echte Zahlungen (ohne sie bleibt der Pass gesperrt, „Zahlung nicht eingerichtet“):
+### Premium Battle Pass einrichten (Stripe)
 
-```bash
-STRIPE_SECRET_KEY=sk_live_...        # Stripe Secret Key
-STRIPE_WEBHOOK_SECRET=whsec_...      # Signing-Secret des Webhooks
-PUBLIC_URL=https://dein-spiel.de     # für die Rückkehr-URL nach der Zahlung
-```
+1. **Stripe-Konto:** auf <https://dashboard.stripe.com> registrieren. Zum Ausprobieren im Dashboard oben auf **Testmodus** stehen lassen.
+2. **Secret Key:** Entwickler → API-Schlüssel → „Geheimer Schlüssel“ kopieren (`sk_test_…`, später `sk_live_…`). Nie in den Client oder ins Repository.
+3. **`.env` anlegen:** `.env.example` nach `.env` kopieren und eintragen:
+   ```bash
+   STRIPE_SECRET_KEY=sk_test_...
+   PUBLIC_URL=http://localhost:3000        # Adresse, unter der Spieler das Spiel erreichen (Live: https://dein-spiel.de)
+   STRIPE_WEBHOOK_SECRET=whsec_...         # siehe Schritt 4
+   ```
+4. **Webhook (empfohlen):** Er schaltet den Pass auch frei, wenn der Spieler nach der Zahlung den Browser schließt.
+   - *Lokal testen:* Stripe CLI installieren (<https://stripe.com/docs/stripe-cli>), `stripe login`, dann `stripe listen --forward-to localhost:3000/api/pay/webhook`. Die ausgegebene `whsec_…` als `STRIPE_WEBHOOK_SECRET` eintragen.
+   - *Live:* Dashboard → Entwickler → Webhooks → Endpunkt `https://dein-spiel.de/api/pay/webhook`, Ereignisse `checkout.session.completed` und `checkout.session.async_payment_succeeded`; das „Signing secret“ eintragen.
+5. **Neu starten:** `npm run play`. In der Konsole muss stehen: `[zahlung] Stripe aktiv (Testmodus …)`. Steht dort „Premium-Kauf AUS“, nennt die Zeile den fehlenden Wert.
+6. **Testkauf:** anmelden → Battle Pass → „Premium freischalten“ → „Weiter zur Zahlung“ → Testkarte `4242 4242 4242 4242` (beliebiges Datum in der Zukunft, beliebige CVC). Danach landet man wieder im Spiel, der Pass ist aktiv.
+7. **Live gehen:** Stripe-Konto aktivieren (Firmen-/Bankdaten), Live-Schlüssel (`sk_live_…`) und Live-Webhook eintragen, `PUBLIC_URL=https://…` setzen (Pflicht, https), Impressum/Datenschutz (`client/site/`) ausfüllen, Server neu starten. Der Server verweigert Live-Zahlungen ohne https-`PUBLIC_URL`.
 
-Im Stripe-Dashboard einen Webhook auf `https://dein-spiel.de/api/pay/webhook` für `checkout.session.completed` einrichten. Auf statischem Hosting (z. B. Vercel) gibt es keine Konten/Shop – dort läuft nur Solo gegen Bots.
+Fehlersuche: Die Serverkonsole nennt Stripe-Fehler (`[zahlung] Stripe-Fehler …`, z. B. ungültiger Schlüssel). `GET /api/status` zeigt `pay`, `payMode` (`test`/`live`) und `webhook`. Rückkehr-Adresse nach der Zahlung ist `/play?pay=success&session_id=…`.
+
+Tests ohne echtes Geld (Stripe-Simulator): `node tools/paycheck.js` (Server-Ablauf, Manipulationsversuche, Neustart) und `node tools/payui.mjs` (Browser: Button → Zahlungsseite → Rückkehr → Freischaltung).
 
 ## Benutzerkonten (Registrierung, Anmeldung, Sicherheit)
 
 Alles läuft serverseitig in `server/auth.js` (Logik), `server/api.js` (HTTP-Routen), `server/mail.js` (E-Mails) und `server/db.js` (Speicher). Nach dem Login landet man im Hauptmenü mit 3D-Lobby; dort hängen Coins, Shop, Inventar, Skins, Battle Pass, Missionen und Profil am selben Konto.
 
 - **Registrierung:** Benutzername, E-Mail, Passwort, Passwort bestätigen. Live-Prüfung des Benutzernamens (`GET /api/check-name`), E-Mail-Format, Passwort-Richtlinie (mind. 8 Zeichen, keine Allerwelts-Passwörter, nicht Benutzername/E-Mail enthalten). Ist die E-Mail schon registriert, sieht der Anfragende dieselbe Antwort wie bei Erfolg; nur der Besitzer der Adresse erhält einen Hinweis (kein Konten-Orakel).
-- **E-Mail-Bestätigung:** Link `/?verify=TOKEN` (48 h, einmal verwendbar). Mit echtem Mailversand ist die Bestätigung vor dem ersten Login Pflicht.
+- **E-Mail-Bestätigung:** Link `/play?verify=TOKEN` (48 h, einmal verwendbar). Mit echtem Mailversand ist die Bestätigung vor dem ersten Login Pflicht.
 - **Anmeldung:** E-Mail + Passwort, „Eingeloggt bleiben“ (30 Tage gleitend, sonst Sitzungs-Cookie mit 12 h Inaktivität, absolut max. 90 Tage), „Passwort vergessen“ (`/?reset=TOKEN`, 1 h, einmal verwendbar, beendet alle Sitzungen), Passwort ändern, Geräteliste, einzelne/alle Sitzungen beenden. Altkonten ohne E-Mail melden sich mit dem Benutzernamen an und können im Profil eine E-Mail hinterlegen; ihr Passwort-Hash wird beim nächsten Login automatisch auf die neuen Parameter angehoben.
 - **Profil:** Profilbild (12 Vektor-Avatare), Level/XP, Coins, Matches gewonnen/verloren und Siegquote (nur reguläre Matchenden, nur wer mindestens 2 Runden aktiv mitgespielt hat), Runden, Abschüsse, ausgerüstete Skins, Inventar, Battle-Pass-Stufe.
 - **Passwörter:** scrypt (N=32768, r=8, p=1, 16-Byte-Salt, Parameter im Datensatz), asynchron im Thread-Pool, damit der Spielserver nicht blockiert. Nie im Klartext gespeichert oder geloggt.

@@ -15,7 +15,7 @@ export const api = {
     if (this.available !== null) return this.available;
     let server = false;
     if (!/[?&]local\b/.test(location.search)) {
-      try { const r = await fetch('/api/status', { cache: 'no-store' }); const j = await r.json(); if (j && j.ok === true) { server = true; this.pay = !!j.pay; this.mail = !!j.mail; this.verify = !!j.verify; } } catch { /* kein Server */ }
+      try { const r = await fetch('/api/status', { cache: 'no-store' }); const j = await r.json(); if (j && j.ok === true) { server = true; this.pay = !!j.pay; this.payMode = j.payMode || null; this.mail = !!j.mail; this.verify = !!j.verify; } } catch { /* kein Server */ }
     }
     this.local = !server; this.available = true;
     if (this.local) { this._local = await import('./localapi.js'); this.setProfile(await this._local.handle('GET', '/me')); }

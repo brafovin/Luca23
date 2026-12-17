@@ -175,7 +175,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 // ---------------------------------------------------------------- Menü / Konto
 const menu = new Menu(ui, { settings, save, maps: mapList(), net: (t, d) => ui.cb.net(t, d), settingsPanel: () => ui.settingsPanel(settings, true), loginScreen: () => openLogin(), onLogout: () => { sessionStorage.removeItem('fp_guest'); openLogin(); } });
-function showMenu(err) { if (inMatch) return; menu.show(err); if (!err) setTimeout(runPendingJoin, 150); }
+function showMenu(err) { if (inMatch) return; menu.show(err); if (!err) setTimeout(() => { runPendingJoin(); menu.handlePayReturn(); }, 150); }
 // Einladungslink von der Startseite (/play?join=CODE): nach dem Anmelden direkt der Gruppe beitreten
 function runPendingJoin() {
   const c = sessionStorage.getItem('fp_join'); if (!c || inMatch || api.local) return; sessionStorage.removeItem('fp_join');
@@ -217,7 +217,8 @@ function onAward(m) {
   loadAccountSettings();
   // Verknüpfungen von der Startseite: /play?auth=login|register und /play?join=CODE
   const qp = new URLSearchParams(location.search), wantAuth = qp.get('auth'), wantJoin = (qp.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-  if (wantAuth || qp.has('join')) history.replaceState({}, '', location.pathname);
+  if (qp.get('pay')) sessionStorage.setItem('fp_pay', JSON.stringify({ pay: qp.get('pay'), sid: (qp.get('session_id') || '').slice(0, 220) }));   // Rückkehr von Stripe merken
+  if (wantAuth || qp.has('join') || qp.has('pay')) history.replaceState({}, '', location.pathname);
   if (wantJoin.length === 4) sessionStorage.setItem('fp_join', wantJoin);
   const link = api.available && !api.local ? await handleMailLinks() : null;
   try { const { Lobby3D } = await import('./lobby3d.js'); const l = new Lobby3D(document.body); l.setQuality && l.setQuality(settings.quality); menu.setLobby(l); window.__lobby = l; } catch (e) { console.warn('3D-Lobby nicht verfügbar', e); }

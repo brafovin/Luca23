@@ -229,26 +229,43 @@ export class Menu {
     else this.toast(r.dupe ? `${esc(ITEM[r.id].name)} (Duplikat) → +${r.refund} Coins` : `Neu: <b>${esc(ITEM[r.id].name)}</b>`, 'good');
   }
   premiumFlow() {
-    if (api.local) {
-      const ov = el('div', 'modal'); document.body.appendChild(ov);
-      ov.innerHTML = `<div class="mcard"><h2>Premium Battle Pass</h2><p>Der Kauf (einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b>) läuft über Stripe und wird erst nach einer vom Server bestätigten Zahlung freigeschaltet. Dafür muss das Spiel mit dem Spielserver laufen: Startdatei „Spiel starten“ bzw. <code>npm run play</code> – mit Stripe-Schlüsseln (siehe README).</p><p class="small">Die kostenlose Belohnungsspur kannst du auch jetzt schon nutzen.</p><div class="row"><button class="primary" id="no">Verstanden</button></div></div>`;
-      ov.querySelector('#no').onclick = () => ov.remove(); return;
+    const ov = el('div', 'modal'); document.body.appendChild(ov); const close = () => ov.remove();
+    const box = html => { ov.innerHTML = `<div class="mcard"><h2>Premium Battle Pass</h2>${html}</div>`; };
+    if (api.local) {   // Browser-Modus ohne Spielserver: es gibt kein Konto und keine Zahlung
+      box(`<p>Der Premium-Pass (einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b>) kann nur mit dem Spielserver gekauft werden, weil die Zahlung dort serverseitig geprüft wird. Starte das Spiel mit „Spiel starten“ bzw. <code>npm run play</code> und melde dich an.</p><p class="small">Die kostenlose Belohnungsspur kannst du auch jetzt schon nutzen.</p><div class="row"><button class="primary" id="no">Verstanden</button></div>`);
+      ov.querySelector('#no').onclick = close; return;
     }
-    const ov = el('div', 'modal'); document.body.appendChild(ov);
-    ov.innerHTML = `<div class="mcard"><h2>Premium Battle Pass</h2><p>${BP_SEASON.name} · einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b> (inkl. MwSt.) · keine Abo-Verlängerung.</p>
+    if (!api.pay) {    // Server läuft, aber Stripe ist nicht eingerichtet: ehrlich sagen, nichts vortäuschen
+      box(`<p>Der Kauf ist auf diesem Server <b>noch nicht eingerichtet</b>, deshalb kann jetzt nichts bezahlt werden. Es wird nichts berechnet und nichts freigeschaltet.</p><p class="small">Betreiber: Stripe-Schlüssel in der Datei <code>.env</code> eintragen (siehe README „Premium Battle Pass einrichten“) und den Server neu starten.</p><div class="row"><button class="primary" id="no">Verstanden</button></div>`);
+      ov.querySelector('#no').onclick = close; return;
+    }
+    box(`<p>${BP_SEASON.name} · einmalig <b>${eur(PREMIUM_PRICE_CENTS)}</b> (inkl. MwSt.) · keine Abo-Verlängerung.</p>
       <ul><li>Premium-Belohnungen auf allen 40 Stufen</li><li>Exklusive Skins: Sturmgold, Vorhut-Weiß, Prisma-Nimbus u. a.</li><li>Premium-Packs und zusätzliche Coins</li></ul>
-      <p class="small">Die Zahlung läuft über Stripe Checkout (Kreditkarte). Wir sehen deine Kartendaten nie. Der Pass wird erst freigeschaltet, wenn der Server die Zahlung bei Stripe bestätigt hat.</p>
-      <div class="err" id="perr"></div><div class="row"><button id="no">Abbrechen</button><button class="primary" id="go">Weiter zur Zahlung</button></div></div>`;
-    ov.querySelector('#no').onclick = () => ov.remove();
-    ov.querySelector('#go').onclick = async () => { const b = ov.querySelector('#go'); b.disabled = true; try { const j = await api.checkout(); location.href = j.url; } catch (e) { ov.querySelector('#perr').textContent = e.message; b.disabled = false; } };
+      <p class="small">Du wirst zur sicheren Zahlungsseite von Stripe weitergeleitet. Wir sehen deine Zahlungsdaten nie. Der Pass wird erst freigeschaltet, wenn der Server die Zahlung bei Stripe bestätigt hat.${api.payMode === 'test' ? ' <b>Testmodus: Es wird nichts abgebucht</b> (Testkarte 4242 4242 4242 4242).' : ''}</p>
+      <div class="err" id="perr"></div><div class="row"><button id="no">Abbrechen</button><button class="primary" id="go">Weiter zur Zahlung</button></div>`);
+    ov.querySelector('#no').onclick = close;
+    ov.querySelector('#go').onclick = async () => {
+      const b = ov.querySelector('#go'), er = ov.querySelector('#perr'); b.disabled = true; b.textContent = 'Zahlungsseite wird geöffnet …'; er.textContent = '';
+      try { const j = await api.checkout(); if (!j || !j.url) throw new Error('Keine Zahlungsadresse erhalten.'); location.href = j.url; }
+      catch (e) { er.textContent = e.message; b.disabled = false; b.textContent = 'Weiter zur Zahlung'; }
+    };
   }
+  // Rückkehr von Stripe (/play?pay=success&session_id=…): wird gemerkt (main.js), damit sie auch nach einer Anmeldung verarbeitet wird.
+  // Der Server fragt die Sitzung selbst bei Stripe ab; der Client kann nichts freischalten.
   async handlePayReturn() {
-    const q = new URLSearchParams(location.search), pay = q.get('pay'); if (!pay) return;
-    history.replaceState({}, '', location.pathname);
-    if (pay === 'cancel') return this.toast('Zahlung abgebrochen – es wurde nichts berechnet.');
-    const sid = q.get('session_id'); if (!sid || !this.p) return;
-    try { await api.confirmPay(sid); this.toast('Zahlung bestätigt – <b>Premium Battle Pass freigeschaltet!</b>', 'good'); this.go('bp'); }
-    catch (e) { this.toast(esc(e.message) + ' Falls du bezahlt hast, wird der Pass in Kürze automatisch freigeschaltet.', 'bad'); }
+    const raw = sessionStorage.getItem('fp_pay'); if (!raw || !this.p || this._payBusy) return;
+    let q; try { q = JSON.parse(raw); } catch { sessionStorage.removeItem('fp_pay'); return; }
+    if (q.pay === 'cancel') { sessionStorage.removeItem('fp_pay'); return this.toast('Zahlung abgebrochen – es wurde nichts berechnet.'); }
+    if (q.pay !== 'success' || !q.sid) { sessionStorage.removeItem('fp_pay'); return; }
+    this._payBusy = true;
+    try {
+      for (let i = 0; i < 4; i++) {
+        try { await api.confirmPay(q.sid); sessionStorage.removeItem('fp_pay'); this.toast('Zahlung bestätigt – <b>Premium Battle Pass freigeschaltet!</b>', 'good'); this.go('bp'); return; }
+        catch (e) { if (e.code !== 'unpaid' && e.status !== 402 && !/noch nicht/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 2500)); }   // Zahlung wird noch verarbeitet
+      }
+      sessionStorage.removeItem('fp_pay'); this.toast('Die Zahlung wird noch verarbeitet. Der Pass wird automatisch freigeschaltet, sobald Stripe sie bestätigt.', 'bad');
+    } catch (e) { sessionStorage.removeItem('fp_pay'); this.toast(esc(e.message) + ' Falls du bezahlt hast, wird der Pass in Kürze automatisch freigeschaltet.', 'bad'); }
+    finally { this._payBusy = false; }
   }
 
   // ------------------------------------------------------------ MISSIONEN

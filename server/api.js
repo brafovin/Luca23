@@ -2,7 +2,7 @@
 import * as eco from './economy.js';
 import * as auth from './auth.js';
 import { mailConfigured } from './mail.js';
-import { createCheckout, confirmSession, handleWebhook, payConfigured, webhookConfigured } from './pay.js';
+import { createCheckout, confirmSession, handleWebhook, payConfigured, webhookConfigured, payStatus } from './pay.js';
 
 const { EcoError } = eco;
 const TRUST_PROXY = process.env.FP_TRUST_PROXY === '1';
@@ -57,7 +57,7 @@ const baseOf = req => process.env.FP_BASE_URL ? process.env.FP_BASE_URL.replace(
 export async function handleApi(req, res) {
   const url = (req.url || '').split('?')[0], ip = clientIp(req), ctx = { req, ua: req.headers['user-agent'] || '' };
   try {
-    if (req.method === 'GET' && url === '/api/status') return send(res, 200, { ok: true, pay: payConfigured(), webhook: webhookConfigured(), mail: mailConfigured(), verify: auth.verifyRequired() });
+    if (req.method === 'GET' && url === '/api/status') return send(res, 200, { ok: true, pay: payConfigured(), payMode: payStatus().mode, webhook: webhookConfigured(), mail: mailConfigured(), verify: auth.verifyRequired() });
     guard(ip, 'all', 240, 60000);
     // Stripe-Webhook: rohen Body für die Signaturprüfung verwenden; keine Cookie-Anmeldung, die Signatur ist der Nachweis
     if (req.method === 'POST' && url === '/api/pay/webhook') { const raw = await readBody(req, 262144); return send(res, 200, handleWebhook(raw, req.headers['stripe-signature'])); }
@@ -108,8 +108,8 @@ export async function handleApi(req, res) {
       case '/api/bp/claimall': return send(res, 200, eco.claimAllBp(acct));
       case '/api/mission/claim': return send(res, 200, eco.claimMission(acct, b.id));
       case '/api/challenge/claim': return send(res, 200, eco.claimChallenge(acct, b.id));
-      case '/api/pay/checkout': return send(res, 200, await createCheckout(acct, baseOf(req)));
-      case '/api/pay/confirm': { await confirmSession(acct, b.session); return send(res, 200, { profile: eco.profile(acct) }); }
+      case '/api/pay/checkout': guard(ip, 'checkout', 12, 3600e3, 'Zu viele Kaufversuche. Bitte später erneut versuchen.'); return send(res, 200, await createCheckout(acct, baseOf(req)));
+      case '/api/pay/confirm': { guard(ip, 'payconfirm', 40, 3600e3); await confirmSession(acct, b.session); return send(res, 200, { profile: eco.profile(acct) }); }
     }
     throw new EcoError('not_found', 'Unbekannte Route.', 404);
   } catch (e) {

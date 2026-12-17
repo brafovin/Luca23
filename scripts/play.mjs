@@ -1,6 +1,7 @@
 // STRYKE – Ein-Klick-Start: installiert fehlende Abhängigkeiten, startet den Spielserver und öffnet das Spiel im Browser.
 // Aufruf: node scripts/play.mjs   (oder: npm run play, Startdateien „Spiel starten.bat“ / „Spiel starten.command“ / start.sh)
-// Umgebung: PORT (Standard 3000), FP_NO_OPEN=1 (Browser nicht öffnen)
+// Umgebung: PORT (Standard 3000), FP_NO_OPEN=1 (Browser nicht öffnen); weitere Einstellungen (STRIPE_SECRET_KEY …) in der Datei .env
+import '../server/env.js';   // .env lesen (PORT, STRIPE_* …) – auch der Starter braucht den PORT
 import { spawn, spawnSync } from 'child_process';
 import fs from 'fs'; import net from 'net'; import path from 'path';
 import { fileURLToPath } from 'url';
@@ -28,7 +29,7 @@ function open(url) {
   const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   try { const c = spawn(cmd, args, { stdio: 'ignore', detached: true }); c.on('error', () => say(`Bitte öffne ${url} im Browser.`)); c.unref(); } catch { say(`Bitte öffne ${url} im Browser.`); }
 }
-if (await isGame()) { say(`Der Spielserver läuft bereits – öffne ${URL}`); open(URL + '/play'); process.exit(0); }
+if (await isGame()) { say(`Der Spielserver läuft bereits – öffne ${URL}  (Änderungen an .env gelten erst nach einem Neustart des Servers)`); open(URL + '/play'); process.exit(0); }
 if (await portBusy()) die(`Port ${PORT} wird von einem anderen Programm benutzt. Beende es oder starte mit einem anderen Port (Windows: set PORT=3001 && npm run play, Mac/Linux: PORT=3001 npm run play).`);
 
 // 3) Server starten, auf Bereitschaft warten, Browser öffnen
